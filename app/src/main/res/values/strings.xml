@@ -1,0 +1,5 @@
+
+<resources>
+    <string name="app_name">StarMaker Event Registration</string>
+    <string name="default_web_client_id">YOUR_FIREBASE_WEB_CLIENT_ID</string>
+</resources>
