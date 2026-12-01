@@ -401,7 +401,8 @@ class MainActivity : AppCompatActivity() {
         layout.addView(categoryField)
         layout.addView(contactField)
 
-        val submitButton = actionButton("SUBMIT REGISTRATION") {
+        lateinit var submitButton: Button
+submitButton = actionButton("SUBMIT REGISTRATION") {{
             val currentUser = auth.currentUser
 
             if (currentUser == null) {
