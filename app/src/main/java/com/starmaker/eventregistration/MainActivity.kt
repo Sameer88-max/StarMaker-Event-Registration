@@ -12,6 +12,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.functions.FirebaseFunctions
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -20,6 +21,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
+    private lateinit var functions: FirebaseFunctions
     private lateinit var googleClient: GoogleSignInClient
 
     private val requestCode = 7001
@@ -29,6 +31,7 @@ class MainActivity : AppCompatActivity() {
 
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
+        functions = FirebaseFunctions.getInstance("us-central1")
 
         val options = GoogleSignInOptions.Builder(
             GoogleSignInOptions.DEFAULT_SIGN_IN
@@ -157,6 +160,9 @@ class MainActivity : AppCompatActivity() {
                     .addOnSuccessListener {
                         toast("Profile Saved")
                     }
+                    .addOnFailureListener {
+                        toast(it.message ?: "Profile save failed")
+                    }
             }
         })
 
@@ -176,9 +182,7 @@ class MainActivity : AppCompatActivity() {
                 eventList.removeAllViews()
 
                 if (result.isEmpty) {
-                    eventList.addView(
-                        label("No Events Available")
-                    )
+                    eventList.addView(label("No Events Available"))
                 }
 
                 for (event in result.documents) {
@@ -194,10 +198,7 @@ class MainActivity : AppCompatActivity() {
                         text = "$eventName\n$details\nREGISTER NOW"
 
                         setOnClickListener {
-                            showRegistration(
-                                eventId,
-                                eventName
-                            )
+                            showRegistration(eventId, eventName)
                         }
                     })
                 }
@@ -226,7 +227,6 @@ class MainActivity : AppCompatActivity() {
         eventId: String,
         eventName: String
     ) {
-
         val layout = createLayout()
 
         layout.addView(title("EVENT REGISTRATION"))
@@ -253,77 +253,90 @@ class MainActivity : AppCompatActivity() {
         layout.addView(category)
         layout.addView(contact)
 
-        layout.addView(Button(this).apply {
-
+        val submitButton = Button(this).apply {
             text = "SUBMIT REGISTRATION"
+        }
 
-            setOnClickListener {
+        submitButton.setOnClickListener {
 
-                val user = auth.currentUser ?: return@setOnClickListener
+            val user = auth.currentUser
 
-                if (name.text.isBlank() ||
-                    profileId.text.isBlank()
-                ) {
-                    toast("Please fill required details")
-                    return@setOnClickListener
-                }
+            if (user == null) {
+                toast("Please login first")
+                showLogin()
+                return@setOnClickListener
+            }
 
-                val counter = db.collection("counters")
-                    .document("registrations")
+            val applicantName = name.text.toString().trim()
+            val applicantProfileId = profileId.text.toString().trim()
+            val applicantCategory = category.text.toString().trim()
+            val applicantContact = contact.text.toString().trim()
 
-                db.runTransaction { transaction ->
+            if (applicantName.isEmpty() ||
+                applicantProfileId.isEmpty()
+            ) {
+                toast("Please fill required details")
+                return@setOnClickListener
+            }
 
-                    val snapshot = transaction.get(counter)
+            val requestData = hashMapOf(
+                "eventId" to eventId,
+                "applicantName" to applicantName,
+                "profileId" to applicantProfileId,
+                "category" to applicantCategory,
+                "contact" to applicantContact
+            )
 
-                    val current =
-                        snapshot.getLong("lastNumber") ?: 0L
+            submitButton.isEnabled = false
+            submitButton.text = "SUBMITTING..."
 
-                    val next = current + 1
+            functions
+                .getHttpsCallable("submitEventRegistration")
+                .call(requestData)
+                .addOnSuccessListener { result ->
 
-                    transaction.set(
-                        counter,
-                        mapOf("lastNumber" to next)
-                    )
+                    val response = result.data as? Map<*, *>
 
                     val registrationNumber =
-                        "SMER-" + next.toString().padStart(6, '0')
+                        response?.get("registrationNumber") as? String
 
-                    val timestamp = System.currentTimeMillis()
+                    val confirmedEventName =
+                        response?.get("eventName") as? String
+                            ?: eventName
 
-                    val record = hashMapOf(
-                        "registrationNumber" to registrationNumber,
-                        "eventId" to eventId,
-                        "eventName" to eventName,
-                        "uid" to user.uid,
-                        "applicantName" to name.text.toString(),
-                        "profileId" to profileId.text.toString(),
-                        "category" to category.text.toString(),
-                        "contact" to contact.text.toString(),
-                        "submittedAt" to timestamp,
-                        "status" to "Submitted"
-                    )
-
-                    transaction.set(
-                        db.collection("registrations")
-                            .document(registrationNumber),
-                        record
-                    )
-
-                    registrationNumber
-
-                }.addOnSuccessListener { number ->
+                    if (registrationNumber.isNullOrBlank()) {
+                        submitButton.isEnabled = true
+                        submitButton.text = "SUBMIT REGISTRATION"
+                        toast("Invalid server response")
+                        return@addOnSuccessListener
+                    }
 
                     showReceipt(
-                        number,
-                        eventName,
-                        name.text.toString(),
-                        profileId.text.toString(),
-                        category.text.toString()
+                        registrationNumber,
+                        confirmedEventName,
+                        applicantName,
+                        applicantProfileId,
+                        applicantCategory
                     )
-
-                }.addOnFailureListener {
-                    toast(it.message ?: "Registration Failed")
                 }
+                .addOnFailureListener { error ->
+
+                    submitButton.isEnabled = true
+                    submitButton.text = "SUBMIT REGISTRATION"
+
+                    toast(
+                        error.message ?: "Registration Failed"
+                    )
+                }
+        }
+
+        layout.addView(submitButton)
+
+        layout.addView(Button(this).apply {
+            text = "BACK TO HOME"
+
+            setOnClickListener {
+                showHome()
             }
         })
 
@@ -339,7 +352,6 @@ class MainActivity : AppCompatActivity() {
         profile: String,
         category: String
     ) {
-
         val layout = createLayout()
 
         val date = SimpleDateFormat(
