@@ -705,4 +705,341 @@ class MainActivity : AppCompatActivity() {
                 applicant.isBlank() ||
                 sid.isBlank() ||
                 idLevel.isBlank() ||
- 
+                roomNumber.isBlank()
+            ) {
+                toast("Complete all registration details")
+                return@primaryButton
+            }
+
+            val ref = db.collection("registrations").document()
+
+            val registrationNumber =
+                "SMER-" + ref.id.take(10).uppercase(Locale.US)
+
+            val submittedAt = System.currentTimeMillis()
+
+            val data = hashMapOf(
+                "registrationNumber" to registrationNumber,
+                "eventId" to eventId,
+                "eventName" to eventName,
+                "uid" to user.uid,
+                "applicantName" to applicant,
+                "profileId" to sid,
+                "idLevel" to idLevel,
+                "roomNumber" to roomNumber,
+                "submittedAt" to FieldValue.serverTimestamp(),
+                "status" to "Submitted"
+            )
+
+            ref.set(data)
+                .addOnSuccessListener {
+
+                    savedName = applicant
+                    savedProfileId = sid
+
+                    showReceipt(
+                        registrationNumber,
+                        eventName,
+                        applicant,
+                        sid,
+                        idLevel,
+                        roomNumber,
+                        submittedAt
+                    )
+                }
+                .addOnFailureListener {
+                    toast(
+                        it.message ?: "Registration submission failed"
+                    )
+                }
+        })
+
+        root.addView(secondaryButton("BACK TO EVENTS") {
+            showEvents()
+        })
+
+        setContentView(makeScroll(root))
+    }
+
+    // ---------------- RECEIPT ----------------
+
+    private fun showReceipt(
+        number: String,
+        event: String,
+        applicant: String,
+        profile: String,
+        level: String,
+        room: String,
+        time: Long
+    ) {
+
+        val root = createScreen()
+
+        root.addView(heading("Registration Receipt"))
+
+        val card = createCard()
+
+        card.addView(
+            text("SUCCESSFULLY REGISTERED", 19, purple, true)
+        )
+
+        card.addView(space(15))
+
+        card.addView(
+            text("REGISTRATION NUMBER", 13, muted, true)
+        )
+
+        card.addView(
+            text(number, 25, darkPurple, true)
+        )
+
+        card.addView(divider())
+
+        card.addView(text("User Name: $applicant", 16, ink))
+        card.addView(text("StarMaker ID: $profile", 16, ink))
+        card.addView(text("ID Level: $level", 16, ink))
+        card.addView(text("Room Number: $room", 16, ink))
+        card.addView(text("Event Name: $event", 16, ink))
+
+        val date = SimpleDateFormat(
+            "dd-MM-yyyy hh:mm a",
+            Locale.getDefault()
+        ).format(Date(time))
+
+        card.addView(text("Submitted: $date", 14, muted))
+        card.addView(text("Status: SUBMITTED", 16, purple, true))
+
+        root.addView(card)
+
+        root.addView(primaryButton("BACK TO EVENTS") {
+            showEvents()
+        })
+
+        setContentView(makeScroll(root))
+    }
+
+    // ---------------- UI COMPONENTS ----------------
+
+    private fun createScreen(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(22, 25, 22, 25)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Color.rgb(155, 93, 230),
+                    Color.rgb(204, 115, 222),
+                    Color.rgb(245, 188, 239)
+                )
+            )
+        }
+    }
+
+    private fun createCard(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 22, 20, 22)
+            background = rounded(
+                white,
+                27,
+                Color.rgb(238, 225, 244)
+            )
+            elevation = 7f
+
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 12
+                bottomMargin = 12
+            }
+        }
+    }
+
+    private fun heading(value: String): TextView {
+        return text(value, 27, white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 12)
+        }
+    }
+
+    private fun subtitle(value: String): TextView {
+        return text(value, 15, white).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 5, 0, 15)
+        }
+    }
+
+    private fun fieldLabel(value: String): TextView {
+        return text(value, 17, darkPurple, true).apply {
+            setPadding(5, 8, 0, 5)
+        }
+    }
+
+    private fun text(
+        value: String,
+        size: Int,
+        color: Int,
+        bold: Boolean = false
+    ): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = size.toFloat()
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 6, 4, 6)
+        }
+    }
+
+    private fun input(hintText: String): EditText {
+        return EditText(this).apply {
+            hint = hintText
+            textSize = 17f
+            setTextColor(ink)
+            setHintTextColor(muted)
+            singleLine = true
+            setPadding(17, 12, 17, 12)
+            background = rounded(
+                Color.rgb(250, 246, 252),
+                17,
+                Color.rgb(222, 211, 228)
+            )
+
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                59
+            )
+        }
+    }
+
+    private fun readOnly(value: String): TextView {
+        return text(value, 16, ink).apply {
+            background = rounded(pale, 15)
+            setPadding(15, 15, 15, 15)
+        }
+    }
+
+    private fun primaryButton(
+        value: String,
+        action: () -> Unit
+    ): Button {
+
+        return Button(this).apply {
+            text = value
+            isAllCaps = false
+            textSize = 17f
+            setTextColor(white)
+            typeface = Typeface.DEFAULT_BOLD
+
+            background = gradient(purple, pink, 18)
+
+            elevation = 5f
+
+            setOnClickListener { action() }
+
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                57
+            ).apply {
+                topMargin = 10
+                bottomMargin = 8
+            }
+        }
+    }
+
+    private fun secondaryButton(
+        value: String,
+        action: () -> Unit
+    ): Button {
+        return Button(this).apply {
+            text = value
+            isAllCaps = false
+            setTextColor(darkPurple)
+            setOnClickListener { action() }
+        }
+    }
+
+    private fun navTab(
+        value: String,
+        selected: Boolean
+    ): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = 18f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (selected) white else ink)
+            background = if (selected) {
+                gradient(purple, pink, 17)
+            } else {
+                rounded(Color.rgb(222, 218, 230), 17)
+            }
+        }
+    }
+
+    private fun rounded(
+        color: Int,
+        radius: Int,
+        stroke: Int = Color.TRANSPARENT
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+            if (stroke != Color.TRANSPARENT) {
+                setStroke(1, stroke)
+            }
+        }
+    }
+
+    private fun gradient(
+        start: Int,
+        end: Int,
+        radius: Int
+    ): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(start, end)
+        ).apply {
+            cornerRadius = radius.toFloat()
+        }
+    }
+
+    private fun divider(): View {
+        return View(this).apply {
+            setBackgroundColor(Color.LTGRAY)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                1
+            ).apply {
+                topMargin = 12
+                bottomMargin = 12
+            }
+        }
+    }
+
+    private fun space(height: Int): View {
+        return View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                1,
+                height
+            )
+        }
+    }
+
+    private fun makeScroll(view: View): ScrollView {
+        return ScrollView(this).apply {
+            isFillViewport = true
+            addView(view)
+        }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(
+            this,
+            message,
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
