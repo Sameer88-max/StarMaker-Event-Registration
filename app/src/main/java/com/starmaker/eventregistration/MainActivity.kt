@@ -3,6 +3,8 @@ package com.starmaker.eventregistration
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -10,13 +12,12 @@ import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.gms.auth.api.signin.GoogleSignIn
-import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -26,11 +27,17 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
-    private lateinit var googleClient: GoogleSignInClient
+    private lateinit var googleClient: com.google.android.gms.auth.api.signin.GoogleSignInClient
 
     private val googleRequestCode = 7001
     private var pendingName = ""
+    private var savedName = ""
     private var savedProfileId = ""
+
+    private val navy = Color.rgb(15, 23, 42)
+    private val blue = Color.rgb(37, 99, 235)
+    private val pale = Color.rgb(239, 246, 255)
+    private val ink = Color.rgb(30, 41, 59)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,103 +45,91 @@ class MainActivity : AppCompatActivity() {
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
 
-        val googleOptions = GoogleSignInOptions.Builder(
+        val options = GoogleSignInOptions.Builder(
             GoogleSignInOptions.DEFAULT_SIGN_IN
         )
             .requestIdToken(getString(R.string.default_web_client_id))
             .requestEmail()
             .build()
 
-        googleClient = GoogleSignIn.getClient(this, googleOptions)
+        googleClient = GoogleSignIn.getClient(this, options)
 
         if (auth.currentUser != null) {
-            saveUser()
+            loadProfile()
         } else {
             showLogin()
         }
     }
 
-    // ---------------- LOGIN SCREEN ----------------
-
     private fun showLogin() {
-        val layout = createLayout()
+        val root = createLayout()
 
-        layout.addView(title("StarMaker Event Registration"))
-        layout.addView(label("Welcome! Login or create your account."))
+        root.addView(title("StarMaker Event Registration"))
+        root.addView(label("Login or create your account to continue."))
 
-        val nameField = editText("Full Name")
-        val emailField = editText(
+        val name = editText("Full Name")
+        val email = editText(
             "Email Address",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         )
-        val passwordField = editText(
+        val password = editText(
             "Password",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         )
 
-        layout.addView(nameField)
-        layout.addView(emailField)
-        layout.addView(passwordField)
+        root.addView(name)
+        root.addView(email)
+        root.addView(password)
 
-        layout.addView(actionButton("LOGIN") {
-            val email = emailField.text.toString().trim()
-            val password = passwordField.text.toString()
+        root.addView(actionButton("LOGIN") {
+            val e = email.text.toString().trim()
+            val p = password.text.toString()
 
-            if (email.isBlank() || password.isBlank()) {
+            if (e.isBlank() || p.isBlank()) {
                 toast("Enter email and password")
                 return@actionButton
             }
 
-            setBusy(layout, true)
-
-            auth.signInWithEmailAndPassword(email, password)
+            auth.signInWithEmailAndPassword(e, p)
                 .addOnSuccessListener {
                     pendingName = ""
-                    saveUser()
+                    loadProfile()
                 }
                 .addOnFailureListener {
-                    setBusy(layout, false)
                     toast(it.message ?: "Login failed")
                 }
         })
 
-        layout.addView(actionButton("CREATE NEW ACCOUNT") {
-            val name = nameField.text.toString().trim()
-            val email = emailField.text.toString().trim()
-            val password = passwordField.text.toString()
+        root.addView(actionButton("CREATE NEW ACCOUNT") {
+            val n = name.text.toString().trim()
+            val e = email.text.toString().trim()
+            val p = password.text.toString()
 
-            if (name.isBlank() || email.isBlank() || password.isBlank()) {
-                toast("Enter name, email and password")
+            if (n.isBlank() || e.isBlank() || p.length < 6) {
+                toast("Enter name, valid email and password (minimum 6 characters)")
                 return@actionButton
             }
 
-            if (password.length < 6) {
-                toast("Password must contain at least 6 characters")
-                return@actionButton
-            }
+            pendingName = n
 
-            setBusy(layout, true)
-            pendingName = name
-
-            auth.createUserWithEmailAndPassword(email, password)
+            auth.createUserWithEmailAndPassword(e, p)
                 .addOnSuccessListener {
                     saveUser()
                 }
                 .addOnFailureListener {
-                    setBusy(layout, false)
                     toast(it.message ?: "Account creation failed")
                 }
         })
 
-        layout.addView(actionButton("FORGOT PASSWORD?") {
-            val email = emailField.text.toString().trim()
+        root.addView(actionButton("FORGOT PASSWORD") {
+            val e = email.text.toString().trim()
 
-            if (email.isBlank()) {
+            if (e.isBlank()) {
                 toast("Enter your email address first")
                 return@actionButton
             }
 
-            auth.sendPasswordResetEmail(email)
+            auth.sendPasswordResetEmail(e)
                 .addOnSuccessListener {
                     toast("Password reset email sent")
                 }
@@ -143,26 +138,17 @@ class MainActivity : AppCompatActivity() {
                 }
         })
 
-        layout.addView(label("OR"))
+        root.addView(label("OR"))
 
-        layout.addView(actionButton("CONTINUE WITH GOOGLE") {
-            val clientId = getString(R.string.default_web_client_id)
-
-            if (clientId.isBlank() || clientId.startsWith("YOUR_")) {
-                toast("Google Sign-In Web Client ID is not configured")
-                return@actionButton
-            }
-
+        root.addView(actionButton("CONTINUE WITH GOOGLE") {
             startActivityForResult(
                 googleClient.signInIntent,
                 googleRequestCode
             )
         })
 
-        setContentView(makeScroll(layout))
+        setContentView(makeScroll(root))
     }
-
-    // ---------------- GOOGLE LOGIN ----------------
 
     @Deprecated("Google Sign-In result callback")
     override fun onActivityResult(
@@ -202,12 +188,10 @@ class MainActivity : AppCompatActivity() {
                     toast(it.message ?: "Google login failed")
                 }
 
-        } catch (error: Exception) {
-            toast(error.message ?: "Google login error")
+        } catch (e: Exception) {
+            toast(e.message ?: "Google login error")
         }
     }
-
-    // ---------------- SAVE USER ----------------
 
     private fun saveUser() {
         val user = auth.currentUser ?: run {
@@ -215,33 +199,33 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val userName = when {
-            pendingName.isNotBlank() -> pendingName
-            !user.displayName.isNullOrBlank() -> user.displayName!!
-            else -> user.email?.substringBefore("@") ?: "User"
-        }
+        val fallbackName = user.displayName
+            ?: user.email?.substringBefore("@")
+            ?: "User"
 
-        val userData = hashMapOf(
+        val name = pendingName.ifBlank { fallbackName }
+
+        val data = mapOf(
             "uid" to user.uid,
-            "name" to userName,
+            "name" to name,
             "email" to (user.email ?: ""),
             "updatedAt" to System.currentTimeMillis()
         )
 
         db.collection("users")
             .document(user.uid)
-            .set(userData, SetOptions.merge())
+            .set(data, SetOptions.merge())
             .addOnSuccessListener {
                 pendingName = ""
-                loadSavedProfileAndShowHome()
+                loadProfile()
             }
             .addOnFailureListener {
-                toast(it.message ?: "User profile save failed")
-                showHome()
+                toast(it.message ?: "Could not save account profile")
+                loadProfile()
             }
     }
 
-    private fun loadSavedProfileAndShowHome() {
+    private fun loadProfile() {
         val user = auth.currentUser ?: run {
             showLogin()
             return
@@ -250,39 +234,103 @@ class MainActivity : AppCompatActivity() {
         db.collection("users")
             .document(user.uid)
             .get()
-            .addOnSuccessListener { document ->
-                savedProfileId = document.getString("profileId") ?: ""
+            .addOnSuccessListener { doc ->
+                savedName = doc.getString("name")
+                    ?: user.displayName
+                    ?: user.email?.substringBefore("@")
+                    ?: "User"
+
+                savedProfileId = doc.getString("profileId") ?: ""
                 showHome()
             }
             .addOnFailureListener {
+                savedName = user.displayName
+                    ?: user.email?.substringBefore("@")
+                    ?: "User"
+
                 savedProfileId = ""
                 showHome()
             }
     }
 
-    // ---------------- HOME SCREEN ----------------
-
     private fun showHome() {
+        val root = createLayout()
+
+        root.addView(title("STARMaker EVENTS"))
+        root.addView(label("Welcome, $savedName"))
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        nav.addView(
+            navButton("PROFILE") { showProfile() },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        nav.addView(
+            navButton("EVENTS") { showEvents() },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        root.addView(nav)
+        root.addView(divider())
+
+        root.addView(title("Choose a section"))
+        root.addView(actionButton("MY PROFILE") { showProfile() })
+        root.addView(actionButton("AVAILABLE EVENTS") { showEvents() })
+
+        root.addView(actionButton("LOGOUT") {
+            auth.signOut()
+
+            googleClient.signOut().addOnCompleteListener {
+                savedName = ""
+                savedProfileId = ""
+                showLogin()
+            }
+        })
+
+        setContentView(makeScroll(root))
+    }
+
+    private fun showProfile() {
         val user = auth.currentUser ?: run {
             showLogin()
             return
         }
 
-        val layout = createLayout()
+        val root = createLayout()
 
-        layout.addView(title("STARMaker EVENTS"))
-        layout.addView(label("Welcome ${user.displayName ?: user.email ?: "User"}"))
-        layout.addView(label("Your StarMaker Profile"))
+        root.addView(title("PROFILE NATIVE"))
+        root.addView(label("Your profile details are saved to your account."))
+        root.addView(label("Account: ${user.email ?: "Signed in"}"))
 
-        val profileIdField = editText("StarMaker Profile ID Number")
-        profileIdField.setText(savedProfileId)
-        layout.addView(profileIdField)
+        val nameField = editText("Your Name")
+        nameField.setText(savedName)
 
-        layout.addView(actionButton("SAVE PROFILE ID") {
-            val profileId = profileIdField.text.toString().trim()
+        val idField = editText(
+            "StarMaker ID Number",
+            InputType.TYPE_CLASS_TEXT
+        )
+        idField.setText(savedProfileId)
 
-            if (profileId.isBlank()) {
-                toast("Enter your StarMaker Profile ID")
+        root.addView(label("USER NAME"))
+        root.addView(nameField)
+        root.addView(label("STARMaker ID NUMBER"))
+        root.addView(idField)
+
+        root.addView(actionButton("SAVE / UPDATE PROFILE") {
+            val name = nameField.text.toString().trim()
+            val profileId = idField.text.toString().trim()
+
+            if (name.isBlank() || profileId.isBlank()) {
+                toast("Enter your name and StarMaker ID Number")
+                return@actionButton
+            }
+
+            if (name.length > 100 || profileId.length > 60) {
+                toast("Please check the length of your details")
                 return@actionButton
             }
 
@@ -290,241 +338,278 @@ class MainActivity : AppCompatActivity() {
                 .document(user.uid)
                 .set(
                     mapOf(
+                        "uid" to user.uid,
+                        "name" to name,
                         "profileId" to profileId,
+                        "email" to (user.email ?: ""),
                         "updatedAt" to System.currentTimeMillis()
                     ),
                     SetOptions.merge()
                 )
                 .addOnSuccessListener {
+                    savedName = name
                     savedProfileId = profileId
-                    toast("Profile ID saved successfully")
+                    toast("Profile saved successfully")
+                    showProfile()
                 }
                 .addOnFailureListener {
-                    toast(it.message ?: "Profile save failed")
+                    toast(it.message ?: "Profile save denied. Check Firestore rules.")
                 }
         })
 
-        layout.addView(title("AVAILABLE EVENTS"))
+        root.addView(actionButton("GO TO EVENTS") { showEvents() })
+        root.addView(actionButton("BACK TO HOME") { showHome() })
 
-        val eventList = LinearLayout(this).apply {
+        setContentView(makeScroll(root))
+    }
+
+    private fun showEvents() {
+        val root = createLayout()
+
+        root.addView(title("EVENT NATIVE"))
+        root.addView(label("Events published by the owner/admin will appear here."))
+
+        val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        layout.addView(eventList)
-        eventList.addView(label("Loading events..."))
+        root.addView(list)
+        list.addView(label("Loading published events..."))
 
         db.collection("events")
             .whereEqualTo("published", true)
             .get()
             .addOnSuccessListener { result ->
-                eventList.removeAllViews()
+                list.removeAllViews()
 
                 if (result.isEmpty) {
-                    eventList.addView(label("No published events available"))
-                }
+                    list.addView(label("No published events available right now."))
+                } else {
+                    for (doc in result.documents) {
+                        val eventId = doc.id
+                        val eventName = doc.getString("title")
+                            ?: doc.getString("eventName")
+                            ?: "Event"
 
-                for (event in result.documents) {
-                    val eventId = event.id
-                    val eventName = event.getString("title") ?: "Event"
-                    val details = event.getString("details") ?: ""
+                        val details = doc.getString("details") ?: ""
 
-                    val eventCard = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(12, 16, 12, 16)
+                        val card = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(18, 18, 18, 18)
+                            setBackgroundColor(pale)
+                        }
+
+                        card.addView(title(eventName))
+
+                        if (details.isNotBlank()) {
+                            card.addView(label(details))
+                        }
+
+                        card.addView(actionButton("REGISTER FOR THIS EVENT") {
+                            showRegistration(eventId, eventName)
+                        })
+
+                        list.addView(card)
+                        list.addView(divider())
                     }
-
-                    eventCard.addView(title(eventName))
-
-                    if (details.isNotBlank()) {
-                        eventCard.addView(label(details))
-                    }
-
-                    eventCard.addView(actionButton("REGISTER NOW") {
-                        showRegistration(eventId, eventName)
-                    })
-
-                    eventList.addView(eventCard)
-                    eventList.addView(divider())
                 }
             }
             .addOnFailureListener {
-                eventList.removeAllViews()
-                eventList.addView(label("Unable to load events. Please try again."))
+                list.removeAllViews()
+                list.addView(label("Unable to load events. Check Firestore event read rules."))
                 toast(it.message ?: "Event loading failed")
             }
 
-        layout.addView(actionButton("REFRESH EVENTS") {
-            showHome()
-        })
+        root.addView(actionButton("REFRESH EVENTS") { showEvents() })
+        root.addView(actionButton("MY PROFILE") { showProfile() })
+        root.addView(actionButton("BACK TO HOME") { showHome() })
 
-        layout.addView(actionButton("LOGOUT") {
-            auth.signOut()
-            googleClient.signOut().addOnCompleteListener {
-                savedProfileId = ""
-                pendingName = ""
-                showLogin()
-            }
-        })
-
-        setContentView(makeScroll(layout))
+        setContentView(makeScroll(root))
     }
-
-    // ---------------- REGISTRATION FORM ----------------
 
     private fun showRegistration(
         eventId: String,
         eventName: String
     ) {
-        val layout = createLayout()
+        val root = createLayout()
 
-        layout.addView(title("EVENT REGISTRATION"))
-        layout.addView(label("Selected Event: $eventName"))
+        root.addView(title("EVENT REGISTRATION"))
+        root.addView(label("Selected Event: $eventName"))
+        root.addView(label("Applicant: $savedName"))
+        root.addView(label("Registration number will be generated automatically."))
 
-        val nameField = editText("Full Name")
-        val profileField = editText("StarMaker Profile ID")
-        val categoryField = editText("Singer Category")
-        val contactField = editText(
-            "Contact Number (Optional)",
-            InputType.TYPE_CLASS_PHONE
+        val nameField = editText("User Name")
+        val profileField = editText("StarMaker ID Number")
+        val levelField = editText(
+            "ID Level",
+            InputType.TYPE_CLASS_NUMBER
         )
+        val roomField = editText("Room Number")
 
-        val user = auth.currentUser
-
-        nameField.setText(
-            user?.displayName ?: user?.email?.substringBefore("@") ?: ""
-        )
-
+        nameField.setText(savedName)
         profileField.setText(savedProfileId)
 
-        layout.addView(nameField)
-        layout.addView(profileField)
-        layout.addView(categoryField)
-        layout.addView(contactField)
+        root.addView(label("USER NAME"))
+        root.addView(nameField)
 
-        lateinit var submitButton: Button
-submitButton = actionButton("SUBMIT REGISTRATION") {
-            val currentUser = auth.currentUser
+        root.addView(label("STARMaker ID NUMBER"))
+        root.addView(profileField)
 
-            if (currentUser == null) {
+        root.addView(label("ID LEVEL"))
+        root.addView(levelField)
+
+        root.addView(label("ROOM NUMBER"))
+        root.addView(roomField)
+
+        root.addView(label("EVENT NAME"))
+        root.addView(readOnlyField(eventName))
+
+        lateinit var submit: Button
+
+        submit = actionButton("SUBMIT REGISTRATION") {
+            val user = auth.currentUser
+
+            if (user == null) {
                 toast("Please login first")
                 showLogin()
                 return@actionButton
             }
 
             val applicantName = nameField.text.toString().trim()
-            val applicantProfileId = profileField.text.toString().trim()
-            val applicantCategory = categoryField.text.toString().trim()
-            val applicantContact = contactField.text.toString().trim()
+            val profileId = profileField.text.toString().trim()
+            val level = levelField.text.toString().trim()
+            val room = roomField.text.toString().trim()
 
-            if (applicantName.isBlank() || applicantProfileId.isBlank()) {
-                toast("Full Name and Profile ID are required")
+            if (
+                applicantName.isBlank() ||
+                profileId.isBlank() ||
+                level.isBlank() ||
+                room.isBlank()
+            ) {
+                toast("Please complete all registration fields")
                 return@actionButton
             }
 
             if (
                 applicantName.length > 100 ||
-                applicantProfileId.length > 50 ||
-                applicantCategory.length > 60 ||
-                applicantContact.length > 40
+                profileId.length > 60 ||
+                level.length > 20 ||
+                room.length > 40
             ) {
                 toast("Please check the length of your details")
                 return@actionButton
             }
 
-            submitButton.isEnabled = false
-            submitButton.text = "SUBMITTING..."
+            submit.isEnabled = false
+            submit.text = "SUBMITTING..."
 
-            // Generate a unique Firestore document ID
-            val registrationRef = db.collection("registrations").document()
-
+            val ref = db.collection("registrations").document()
             val registrationNumber =
-                "SMER-" + registrationRef.id.uppercase(Locale.US)
+                "SMER-" + ref.id.take(10).uppercase(Locale.US)
 
-            val registrationData = hashMapOf(
+            val submittedAt = System.currentTimeMillis()
+
+            val data = hashMapOf(
                 "registrationNumber" to registrationNumber,
                 "eventId" to eventId,
                 "eventName" to eventName,
-                "uid" to currentUser.uid,
+                "uid" to user.uid,
                 "applicantName" to applicantName,
-                "profileId" to applicantProfileId,
-                "category" to applicantCategory,
-                "contact" to applicantContact,
+                "profileId" to profileId,
+                "idLevel" to level,
+                "roomNumber" to room,
                 "submittedAt" to FieldValue.serverTimestamp(),
                 "status" to "Submitted"
             )
 
-            registrationRef.set(registrationData)
+            ref.set(data)
                 .addOnSuccessListener {
-                    savedProfileId = applicantProfileId
+                    savedName = applicantName
+                    savedProfileId = profileId
+
+                    db.collection("users")
+                        .document(user.uid)
+                        .set(
+                            mapOf(
+                                "name" to applicantName,
+                                "profileId" to profileId,
+                                "updatedAt" to submittedAt
+                            ),
+                            SetOptions.merge()
+                        )
 
                     showReceipt(
                         registrationNumber,
                         eventName,
                         applicantName,
-                        applicantProfileId,
-                        applicantCategory
+                        profileId,
+                        level,
+                        room,
+                        submittedAt
                     )
                 }
-                .addOnFailureListener { error ->
-                    submitButton.isEnabled = true
-                    submitButton.text = "SUBMIT REGISTRATION"
-                    toast(error.message ?: "Registration failed")
+                .addOnFailureListener {
+                    submit.isEnabled = true
+                    submit.text = "SUBMIT REGISTRATION"
+                    toast(it.message ?: "Registration submission failed")
                 }
         }
 
-        layout.addView(submitButton)
-
-        layout.addView(actionButton("BACK TO HOME") {
-            showHome()
+        root.addView(submit)
+        root.addView(actionButton("CANCEL / BACK TO EVENTS") {
+            showEvents()
         })
 
-        setContentView(makeScroll(layout))
+        setContentView(makeScroll(root))
     }
-
-    // ---------------- REGISTRATION RECEIPT ----------------
 
     private fun showReceipt(
         number: String,
         event: String,
         applicant: String,
         profile: String,
-        category: String
+        level: String,
+        room: String,
+        time: Long
     ) {
-        val layout = createLayout()
+        val root = createLayout()
+
+        root.addView(title("REGISTRATION RECEIPT"))
+        root.addView(label("STARMaker EVENT REGISTRATION"))
+        root.addView(divider())
+
+        root.addView(label("REGISTRATION NUMBER"))
+        root.addView(title(number))
+
+        root.addView(label("USER NAME: $applicant"))
+        root.addView(label("STARMaker ID NUMBER: $profile"))
+        root.addView(label("ID LEVEL: $level"))
+        root.addView(label("ROOM NUMBER: $room"))
+        root.addView(label("EVENT NAME: $event"))
 
         val date = SimpleDateFormat(
             "dd-MM-yyyy hh:mm a",
             Locale.getDefault()
-        ).format(Date())
+        ).format(Date(time))
 
-        layout.addView(title("REGISTRATION SUCCESSFUL"))
-        layout.addView(label("STARMaker OFFICIAL EVENT"))
-        layout.addView(divider())
+        root.addView(label("SUBMITTED: $date"))
+        root.addView(label("STATUS: SUBMITTED"))
 
-        layout.addView(label("Registration No: $number"))
-        layout.addView(label("Event: $event"))
-        layout.addView(label("Name: $applicant"))
-        layout.addView(label("Profile ID: $profile"))
-        layout.addView(label("Category: ${category.ifBlank { "Not provided" }}"))
-        layout.addView(label("Date: $date"))
-        layout.addView(label("Status: SUBMITTED"))
+        root.addView(divider())
+        root.addView(label("Please keep your registration number for reference."))
 
-        layout.addView(divider())
-        layout.addView(label("Thank you for registering!"))
+        root.addView(actionButton("BACK TO EVENTS") { showEvents() })
+        root.addView(actionButton("BACK TO HOME") { showHome() })
 
-        layout.addView(actionButton("BACK TO HOME") {
-            showHome()
-        })
-
-        setContentView(makeScroll(layout))
+        setContentView(makeScroll(root))
     }
-
-    // ---------------- UI HELPERS ----------------
 
     private fun createLayout(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 28, 28, 28)
+            setBackgroundColor(Color.WHITE)
+
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -535,6 +620,7 @@ submitButton = actionButton("SUBMIT REGISTRATION") {
     private fun makeScroll(view: View): ScrollView {
         return ScrollView(this).apply {
             isFillViewport = true
+            setBackgroundColor(Color.WHITE)
             addView(view)
         }
     }
@@ -542,8 +628,9 @@ submitButton = actionButton("SUBMIT REGISTRATION") {
     private fun title(value: String): TextView {
         return TextView(this).apply {
             text = value
-            textSize = 22f
-            setTypeface(null, android.graphics.Typeface.BOLD)
+            textSize = 21f
+            setTextColor(navy)
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(0, 18, 0, 18)
         }
@@ -553,6 +640,7 @@ submitButton = actionButton("SUBMIT REGISTRATION") {
         return TextView(this).apply {
             text = value
             textSize = 15f
+            setTextColor(ink)
             setPadding(0, 8, 0, 8)
         }
     }
@@ -566,24 +654,39 @@ submitButton = actionButton("SUBMIT REGISTRATION") {
             inputType = type
             setSingleLine(true)
             textSize = 16f
+            setTextColor(ink)
             setPadding(16, 12, 16, 12)
 
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = 12
+                bottomMargin = 10
             }
         }
     }
 
+    private fun readOnlyField(value: String): TextView {
+        return TextView(this).apply {
+            text = value
+            textSize = 16f
+            setTextColor(ink)
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(pale)
+        }
+    }
+
     private fun actionButton(
-        buttonText: String,
+        textValue: String,
         action: () -> Unit
     ): Button {
         return Button(this).apply {
-            text = buttonText
+            text = textValue
             isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList =
+                android.content.res.ColorStateList.valueOf(blue)
+
             setOnClickListener { action() }
 
             layoutParams = LinearLayout.LayoutParams(
@@ -596,9 +699,21 @@ submitButton = actionButton("SUBMIT REGISTRATION") {
         }
     }
 
+    private fun navButton(
+        textValue: String,
+        action: () -> Unit
+    ): Button {
+        return Button(this).apply {
+            text = textValue
+            isAllCaps = false
+            setOnClickListener { action() }
+        }
+    }
+
     private fun divider(): View {
         return View(this).apply {
-            setBackgroundColor(0xFF888888.toInt())
+            setBackgroundColor(Color.LTGRAY)
+
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 1
@@ -607,10 +722,6 @@ submitButton = actionButton("SUBMIT REGISTRATION") {
                 bottomMargin = 12
             }
         }
-    }
-
-    private fun setBusy(view: View, busy: Boolean) {
-        view.isEnabled = !busy
     }
 
     private fun toast(message: String) {
