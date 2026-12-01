@@ -16,8 +16,8 @@ import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.functions.FirebaseFunctions
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,7 +26,6 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
-    private lateinit var functions: FirebaseFunctions
     private lateinit var googleClient: GoogleSignInClient
 
     private val googleRequestCode = 7001
@@ -38,7 +37,6 @@ class MainActivity : AppCompatActivity() {
 
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
-        functions = FirebaseFunctions.getInstance("us-central1")
 
         val googleOptions = GoogleSignInOptions.Builder(
             GoogleSignInOptions.DEFAULT_SIGN_IN
@@ -146,6 +144,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         layout.addView(label("OR"))
+
         layout.addView(actionButton("CONTINUE WITH GOOGLE") {
             val clientId = getString(R.string.default_web_client_id)
 
@@ -243,7 +242,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSavedProfileAndShowHome() {
-        val user = auth.currentUser ?: return showLogin()
+        val user = auth.currentUser ?: run {
+            showLogin()
+            return
+        }
 
         db.collection("users")
             .document(user.uid)
@@ -307,8 +309,8 @@ class MainActivity : AppCompatActivity() {
         val eventList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        layout.addView(eventList)
 
+        layout.addView(eventList)
         eventList.addView(label("Loading events..."))
 
         db.collection("events")
@@ -387,9 +389,11 @@ class MainActivity : AppCompatActivity() {
         )
 
         val user = auth.currentUser
+
         nameField.setText(
             user?.displayName ?: user?.email?.substringBefore("@") ?: ""
         )
+
         profileField.setText(savedProfileId)
 
         layout.addView(nameField)
@@ -416,7 +420,8 @@ class MainActivity : AppCompatActivity() {
                 return@actionButton
             }
 
-            if (applicantName.length > 100 ||
+            if (
+                applicantName.length > 100 ||
                 applicantProfileId.length > 50 ||
                 applicantCategory.length > 60 ||
                 applicantContact.length > 40
@@ -425,41 +430,35 @@ class MainActivity : AppCompatActivity() {
                 return@actionButton
             }
 
-            val requestData = hashMapOf(
-                "eventId" to eventId,
-                "applicantName" to applicantName,
-                "profileId" to applicantProfileId,
-                "category" to applicantCategory,
-                "contact" to applicantContact
-            )
-
             submitButton.isEnabled = false
             submitButton.text = "SUBMITTING..."
 
-            functions
-                .getHttpsCallable("submitEventRegistration")
-                .call(requestData)
-                .addOnSuccessListener { result ->
-                    val response = result.data as? Map<*, *>
+            // Generate a unique Firestore document ID
+            val registrationRef = db.collection("registrations").document()
 
-                    val registrationNumber =
-                        response?.get("registrationNumber") as? String
+            val registrationNumber =
+                "SMER-" + registrationRef.id.uppercase(Locale.US)
 
-                    val confirmedEventName =
-                        response?.get("eventName") as? String ?: eventName
+            val registrationData = hashMapOf(
+                "registrationNumber" to registrationNumber,
+                "eventId" to eventId,
+                "eventName" to eventName,
+                "uid" to currentUser.uid,
+                "applicantName" to applicantName,
+                "profileId" to applicantProfileId,
+                "category" to applicantCategory,
+                "contact" to applicantContact,
+                "submittedAt" to FieldValue.serverTimestamp(),
+                "status" to "Submitted"
+            )
 
-                    if (registrationNumber.isNullOrBlank()) {
-                        submitButton.isEnabled = true
-                        submitButton.text = "SUBMIT REGISTRATION"
-                        toast("Invalid server response")
-                        return@addOnSuccessListener
-                    }
-
+            registrationRef.set(registrationData)
+                .addOnSuccessListener {
                     savedProfileId = applicantProfileId
 
                     showReceipt(
                         registrationNumber,
-                        confirmedEventName,
+                        eventName,
                         applicantName,
                         applicantProfileId,
                         applicantCategory
