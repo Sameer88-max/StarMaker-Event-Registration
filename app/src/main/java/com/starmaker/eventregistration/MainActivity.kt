@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
         layout.addView(contactField)
 
         lateinit var submitButton: Button
-submitButton = actionButton("SUBMIT REGISTRATION") {{
+submitButton = actionButton("SUBMIT REGISTRATION") {
             val currentUser = auth.currentUser
 
             if (currentUser == null) {
