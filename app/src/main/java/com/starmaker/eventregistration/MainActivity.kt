@@ -2,6 +2,7 @@
 package com.starmaker.eventregistration
 
 import android.app.Activity
+import android.app.DatePickerDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -24,6 +25,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -49,6 +51,27 @@ class MainActivity : AppCompatActivity() {
     private val muted = Color.rgb(125, 113, 140)
     private val pale = Color.rgb(249, 240, 255)
     private val white = Color.WHITE
+
+    private val defaultFields = listOf(
+        "applicantName",
+        "profileId",
+        "idLevel",
+        "roomNumber"
+    )
+
+    private data class CustomField(
+        val key: String,
+        val label: String,
+        val type: String,
+        val required: Boolean,
+        val options: List<String>
+    )
+
+    private data class FormControl(
+        val field: CustomField,
+        val editText: EditText? = null,
+        val spinner: Spinner? = null
+    )
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
@@ -255,16 +278,21 @@ class MainActivity : AppCompatActivity() {
         db.collection("users")
             .document(user.uid)
             .get()
-            .addOnSuccessListener { doc ->
+            .addOnSuccessListener { document ->
 
-                savedName = doc.getString("name")
+                savedName = document.getString("name")
                     ?: user.displayName
                     ?: user.email?.substringBefore("@")
                     ?: "User"
 
-                savedProfileId = doc.getString("profileId") ?: ""
-                savedPhone = doc.getString("phone") ?: ""
-                savedBio = doc.getString("bio") ?: ""
+                savedProfileId =
+                    document.getString("profileId") ?: ""
+
+                savedPhone =
+                    document.getString("phone") ?: ""
+
+                savedBio =
+                    document.getString("bio") ?: ""
 
                 showEvents()
             }
@@ -293,14 +321,9 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        header.addView(
-            text("‹", 43, white, true),
-            LinearLayout.LayoutParams(55, 65)
-        )
-
-        header.getChildAt(0).setOnClickListener {
-            showEvents()
-        }
+        val back = text("‹", 43, white, true)
+        header.addView(back, LinearLayout.LayoutParams(55, 65))
+        back.setOnClickListener { showEvents() }
 
         header.addView(
             text("Event Native Profile", 25, white, true)
@@ -323,7 +346,7 @@ class MainActivity : AppCompatActivity() {
         val name = input("Enter your full name")
         name.setText(savedName)
 
-        val id = input("e.g., SM12345678")
+        val id = input("Enter StarMaker ID Number")
         id.setText(savedProfileId)
 
         val phone = input("+92 300 0000000")
@@ -331,7 +354,7 @@ class MainActivity : AppCompatActivity() {
         phone.setText(savedPhone)
 
         val bio = EditText(this).apply {
-            hint = "Tell us about yourself...\n(max 150 characters)"
+            hint = "Tell us about yourself (max 150 characters)"
             setText(savedBio)
             textSize = 17f
             setTextColor(ink)
@@ -343,34 +366,29 @@ class MainActivity : AppCompatActivity() {
             minLines = 3
             maxLines = 4
             filters = arrayOf(InputFilter.LengthFilter(150))
-            setPadding(16, 16, 16, 16)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             background = rounded(
                 Color.rgb(250, 245, 252),
-                18,
+                dp(18),
                 Color.rgb(225, 215, 230)
             )
         }
 
-        card.addView(fieldLabel("Name"))
+        card.addView(fieldLabel("NAME"))
         card.addView(name)
-
         card.addView(space(18))
-        card.addView(fieldLabel("StarMaker ID"))
+        card.addView(fieldLabel("STAMAKER ID"))
         card.addView(id)
-
         card.addView(space(18))
-        card.addView(fieldLabel("Number"))
+        card.addView(fieldLabel("PHONE NUMBER"))
         card.addView(phone)
-
         card.addView(space(18))
-        card.addView(fieldLabel("Bio"))
+        card.addView(fieldLabel("BIO"))
         card.addView(bio)
 
         root.addView(card)
-        root.addView(space(18))
 
-        root.addView(primaryButton("Save Profile") {
-
+        root.addView(primaryButton("SAVE PROFILE") {
             val n = name.text.toString().trim()
             val sid = id.text.toString().trim()
             val mobile = phone.text.toString().trim()
@@ -400,7 +418,6 @@ class MainActivity : AppCompatActivity() {
                 .document(user.uid)
                 .set(profileData, SetOptions.merge())
                 .addOnSuccessListener {
-
                     savedName = n
                     savedProfileId = sid
                     savedPhone = mobile
@@ -410,10 +427,7 @@ class MainActivity : AppCompatActivity() {
                     showEvents()
                 }
                 .addOnFailureListener {
-                    toast(
-                        it.message
-                            ?: "Profile save denied. Check Firestore rules."
-                    )
+                    toast(it.message ?: "Profile save failed")
                 }
         })
 
@@ -423,24 +437,15 @@ class MainActivity : AppCompatActivity() {
     // ---------------- EVENTS SCREEN ----------------
 
     private fun showEvents() {
-
         val screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pale)
-            clipToPadding = false
         }
-
-        // Header
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = gradient(purple, pink, 28)
-            setPadding(
-                dp(18),
-                dp(22),
-                dp(18),
-                dp(18)
-            )
+            background = gradient(purple, pink, dp(28))
+            setPadding(dp(18), dp(22), dp(18), dp(18))
         }
 
         val titleRow = LinearLayout(this).apply {
@@ -448,62 +453,32 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val title = text("Events", 28, white, true)
-
         titleRow.addView(
-            title,
+            text("Events", 28, white, true),
             LinearLayout.LayoutParams(0, -2, 1f)
         )
 
-        val notification = text("♟", 27, white, true)
-        titleRow.addView(notification)
-
-        notification.setOnClickListener {
-            toast("You are viewing event notifications")
-        }
-
-        val plus = text("＋", 32, white, true)
-        plus.setPadding(dp(12), 0, dp(5), 0)
-        titleRow.addView(plus)
-
-        plus.setOnClickListener {
-            refreshEvents()
-        }
+        val refresh = text("↻", 30, white, true)
+        titleRow.addView(refresh)
+        refresh.setOnClickListener { showEvents() }
 
         header.addView(titleRow)
         screen.addView(header)
 
-        // Event scroll area
-
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            clipToPadding = false
-            setBackgroundColor(pale)
         }
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(
-                dp(18),
-                dp(20),
-                dp(18),
-                dp(30)
-            )
+            setPadding(dp(18), dp(20), dp(18), dp(30))
         }
 
         val eventList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        content.addView(
-            eventList,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        )
-
+        content.addView(eventList)
         scroll.addView(content)
 
         screen.addView(
@@ -515,53 +490,29 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        // FIXED BOTTOM NAVIGATION
-
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(
-                dp(15),
-                dp(12),
-                dp(15),
-                dp(12)
-            )
+            setPadding(dp(15), dp(12), dp(15), dp(12))
             background = rounded(white, dp(35))
             elevation = dp(12).toFloat()
         }
 
         val profileTab = navTab("◎\nProfile", false)
-        val eventTab = navTab("▣\nEvent", true)
+        val eventTab = navTab("▣\nEvents", true)
 
         bottom.addView(
             profileTab,
-            LinearLayout.LayoutParams(
-                0,
-                dp(72),
-                1f
-            ).apply {
-                marginEnd = dp(10)
-            }
+            LinearLayout.LayoutParams(0, dp(72), 1f)
         )
 
         bottom.addView(
             eventTab,
-            LinearLayout.LayoutParams(
-                0,
-                dp(72),
-                1f
-            )
+            LinearLayout.LayoutParams(0, dp(72), 1f)
         )
 
-        profileTab.setOnClickListener {
-            showProfile()
-        }
-
-        eventTab.setOnClickListener {
-            showEvents()
-        }
-
-        // Bottom margin keeps navigation visually separated.
+        profileTab.setOnClickListener { showProfile() }
+        eventTab.setOnClickListener { showEvents() }
 
         screen.addView(
             bottom,
@@ -576,33 +527,19 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        // IMPORTANT: Android system navigation bar safe area.
-        // The bottom buttons move above the Android navigation bar.
-
         ViewCompat.setOnApplyWindowInsetsListener(screen) { view, insets ->
-
-            val navigationInsets = insets.getInsets(
+            val bars = insets.getInsets(
                 WindowInsetsCompat.Type.navigationBars()
             )
 
-            view.setPadding(
-                0,
-                0,
-                0,
-                navigationInsets.bottom + dp(12)
-            )
-
+            view.setPadding(0, 0, 0, bars.bottom + dp(12))
             insets
         }
 
         setContentView(screen)
         ViewCompat.requestApplyInsets(screen)
 
-        // Firebase published events
-
-        eventList.addView(
-            text("Loading events...", 16, muted)
-        )
+        eventList.addView(text("Loading events...", 16, muted))
 
         db.collection("events")
             .whereEqualTo("published", true)
@@ -612,21 +549,30 @@ class MainActivity : AppCompatActivity() {
                 eventList.removeAllViews()
 
                 if (result.isEmpty) {
-                    showEmptyEvents(eventList)
+                    eventList.addView(
+                        text(
+                            "No Events Yet\nEvents uploaded from Owner Panel will appear here.",
+                            20,
+                            darkPurple,
+                            true
+                        )
+                    )
                     return@addOnSuccessListener
                 }
 
-                for (doc in result.documents) {
-
-                    val eventId = doc.id
+                for (document in result.documents) {
+                    val eventId = document.id
 
                     val eventName =
-                        doc.getString("title")
-                            ?: doc.getString("eventName")
+                        document.getString("title")
+                            ?: document.getString("eventName")
                             ?: "StarMaker Event"
 
                     val details =
-                        doc.getString("details") ?: ""
+                        document.getString("details") ?: ""
+
+                    val date =
+                        document.getString("date") ?: ""
 
                     val card = createCard()
 
@@ -635,12 +581,8 @@ class MainActivity : AppCompatActivity() {
                     )
 
                     if (details.isNotBlank()) {
-                        card.addView(
-                            text(details, 15, muted)
-                        )
+                        card.addView(text(details, 15, muted))
                     }
-
-                    val date = doc.getString("date") ?: ""
 
                     if (date.isNotBlank()) {
                         card.addView(
@@ -648,12 +590,12 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
 
-                    card.addView(primaryButton("Register Now") {
+                    card.addView(primaryButton("REGISTER NOW") {
                         if (savedProfileId.isBlank()) {
                             toast("Complete your profile first")
                             showProfile()
                         } else {
-                            showRegistration(eventId, eventName)
+                            loadEventRegistration(eventId)
                         }
                     })
 
@@ -662,69 +604,100 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .addOnFailureListener {
-
                 eventList.removeAllViews()
-
                 eventList.addView(
                     text(
-                        "Unable to load events.\nPlease check your internet and Firestore rules.",
+                        "Unable to load events. Check internet and Firestore rules.",
                         16,
                         muted
                     )
                 )
-
                 toast(it.message ?: "Events loading failed")
             }
     }
 
-    private fun showEmptyEvents(parent: LinearLayout) {
+    // ---------------- LOAD EVENT FORM ----------------
 
-        val illustration = TextView(this).apply {
-            text = "✦\n\n📅     📋\n\n✧"
-            textSize = 43f
-            gravity = Gravity.CENTER
-            setTextColor(purple)
-            setPadding(
-                dp(15),
-                dp(35),
-                dp(15),
-                dp(35)
-            )
-        }
+    private fun loadEventRegistration(eventId: String) {
+        db.collection("events")
+            .document(eventId)
+            .get()
+            .addOnSuccessListener { document ->
 
-        parent.addView(
-            illustration,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(310)
-            )
-        )
+                if (!document.exists() ||
+                    document.getBoolean("published") != true
+                ) {
+                    toast("This event is no longer available")
+                    showEvents()
+                    return@addOnSuccessListener
+                }
 
-        parent.addView(
-            text("No Events Yet", 30, ink, true)
-        )
+                val eventName =
+                    document.getString("title")
+                        ?: document.getString("eventName")
+                        ?: "StarMaker Event"
 
-        parent.addView(
-            text(
-                "Events uploaded from Owner Panel\nwill appear here",
-                16,
-                muted
-            )
-        )
+                val selectedFields =
+                    (document.get("registrationFields") as? List<*>)
+                        ?.mapNotNull { it as? String }
+                        ?: defaultFields
+
+                val customFields =
+                    readCustomFields(document.get("customFields"))
+
+                showRegistration(
+                    eventId,
+                    eventName,
+                    selectedFields,
+                    customFields
+                )
+            }
+            .addOnFailureListener {
+                toast(it.message ?: "Unable to load registration form")
+            }
     }
 
-    private fun refreshEvents() {
-        toast("Refreshing events...")
-        showEvents()
+    private fun readCustomFields(raw: Any?): List<CustomField> {
+        val list = raw as? List<*> ?: return emptyList()
+
+        return list.mapNotNull { item ->
+            val map = item as? Map<*, *> ?: return@mapNotNull null
+
+            val key = map["key"] as? String ?: return@mapNotNull null
+            val label = map["label"] as? String ?: return@mapNotNull null
+            val type = map["type"] as? String ?: "text"
+            val required = map["required"] as? Boolean ?: true
+
+            val options = (map["options"] as? List<*>)
+                ?.mapNotNull { it as? String }
+                ?: emptyList()
+
+            if (key.isBlank() || label.isBlank()) {
+                return@mapNotNull null
+            }
+
+            if (type !in listOf("text", "number", "date", "dropdown")) {
+                return@mapNotNull null
+            }
+
+            CustomField(
+                key = key,
+                label = label,
+                type = type,
+                required = required,
+                options = options
+            )
+        }.take(20)
     }
 
-    // ---------------- EVENT REGISTRATION ----------------
+    // ---------------- DYNAMIC REGISTRATION FORM ----------------
 
     private fun showRegistration(
         eventId: String,
-        eventName: String
+        eventName: String,
+        standardFields: List<String>,
+        customFields: List<CustomField>
     ) {
-
         val root = createScreen()
 
         root.addView(heading("Event Registration"))
@@ -732,92 +705,282 @@ class MainActivity : AppCompatActivity() {
 
         val card = createCard()
 
-        val name = input("User Name")
-        name.setText(savedName)
+        val standardControls = mutableMapOf<String, EditText>()
+        val customControls = mutableListOf<FormControl>()
 
-        val profile = input("StarMaker ID Number")
-        profile.setText(savedProfileId)
+        fun addStandard(
+            key: String,
+            label: String,
+            initialValue: String = "",
+            number: Boolean = false
+        ) {
+            card.addView(fieldLabel(label))
 
-        val level = input("ID Level")
-        level.inputType = InputType.TYPE_CLASS_NUMBER
+            val edit = input("Enter $label")
+            edit.setText(initialValue)
 
-        val room = input("Room Number")
+            if (number) {
+                edit.inputType = InputType.TYPE_CLASS_NUMBER
+            }
 
-        card.addView(fieldLabel("USER NAME"))
-        card.addView(name)
+            standardControls[key] = edit
+            card.addView(edit)
+        }
 
-        card.addView(fieldLabel("STARMaker ID NUMBER"))
-        card.addView(profile)
+        if ("applicantName" in standardFields) {
+            addStandard(
+                "applicantName",
+                "USER NAME",
+                savedName
+            )
+        }
 
-        card.addView(fieldLabel("ID LEVEL"))
-        card.addView(level)
+        if ("profileId" in standardFields) {
+            addStandard(
+                "profileId",
+                "STAMAKER ID NUMBER",
+                savedProfileId
+            )
+        }
 
-        card.addView(fieldLabel("ROOM NUMBER"))
-        card.addView(room)
+        if ("idLevel" in standardFields) {
+            addStandard(
+                "idLevel",
+                "ID LEVEL",
+                number = true
+            )
+        }
 
-        card.addView(fieldLabel("EVENT NAME"))
-        card.addView(readOnly(eventName))
+        if ("roomNumber" in standardFields) {
+            addStandard(
+                "roomNumber",
+                "ROOM NUMBER"
+            )
+        }
+
+        if ("eventName" in standardFields) {
+            card.addView(fieldLabel("EVENT NAME"))
+            card.addView(readOnly(eventName))
+        }
+
+        if (customFields.isNotEmpty()) {
+            card.addView(space(15))
+            card.addView(
+                text("Additional Questions", 21, darkPurple, true)
+            )
+
+            customFields.forEach { field ->
+                card.addView(space(10))
+                card.addView(
+                    fieldLabel(
+                        field.label +
+                            if (field.required) " *" else " (Optional)"
+                    )
+                )
+
+                when (field.type) {
+                    "dropdown" -> {
+                        val choices = listOf("Select an option") +
+                            field.options
+
+                        val spinner = Spinner(this)
+
+                        val adapter = ArrayAdapter(
+                            this,
+                            android.R.layout.simple_spinner_item,
+                            choices
+                        )
+
+                        adapter.setDropDownViewResource(
+                            android.R.layout.simple_spinner_dropdown_item
+                        )
+
+                        spinner.adapter = adapter
+
+                        card.addView(
+                            spinner,
+                            LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                dp(55)
+                            )
+                        )
+
+                        customControls.add(
+                            FormControl(field, spinner = spinner)
+                        )
+                    }
+
+                    "date" -> {
+                        val dateInput = input("Select date")
+                        dateInput.isFocusable = false
+                        dateInput.isClickable = true
+
+                        dateInput.setOnClickListener {
+                            val calendar = Calendar.getInstance()
+
+                            DatePickerDialog(
+                                this,
+                                { _, year, month, day ->
+                                    dateInput.setText(
+                                        String.format(
+                                            Locale.US,
+                                            "%04d-%02d-%02d",
+                                            year,
+                                            month + 1,
+                                            day
+                                        )
+                                    )
+                                },
+                                calendar.get(Calendar.YEAR),
+                                calendar.get(Calendar.MONTH),
+                                calendar.get(Calendar.DAY_OF_MONTH)
+                            ).show()
+                        }
+
+                        card.addView(dateInput)
+
+                        customControls.add(
+                            FormControl(field, editText = dateInput)
+                        )
+                    }
+
+                    else -> {
+                        val edit = input("Enter ${field.label}")
+
+                        if (field.type == "number") {
+                            edit.inputType =
+                                InputType.TYPE_CLASS_NUMBER or
+                                    InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        }
+
+                        card.addView(edit)
+
+                        customControls.add(
+                            FormControl(field, editText = edit)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (standardFields.isEmpty() && customFields.isEmpty()) {
+            card.addView(
+                text(
+                    "No registration questions configured for this event.",
+                    16,
+                    muted
+                )
+            )
+        }
 
         root.addView(card)
 
         root.addView(primaryButton("SUBMIT REGISTRATION") {
 
-            val user = auth.currentUser ?: return@primaryButton
-
-            val applicant = name.text.toString().trim()
-            val sid = profile.text.toString().trim()
-            val idLevel = level.text.toString().trim()
-            val roomNumber = room.text.toString().trim()
-
-            if (
-                applicant.isBlank() ||
-                sid.isBlank() ||
-                idLevel.isBlank() ||
-                roomNumber.isBlank()
-            ) {
-                toast("Complete all registration details")
+            val user = auth.currentUser ?: run {
+                showLogin()
                 return@primaryButton
             }
 
-            val ref = db.collection("registrations").document()
+            val standardAnswers = mutableMapOf<String, String>()
+
+            for ((key, edit) in standardControls) {
+                val value = edit.text.toString().trim()
+
+                if (value.isBlank()) {
+                    toast("Please complete all required details")
+                    edit.requestFocus()
+                    return@primaryButton
+                }
+
+                standardAnswers[key] = value
+            }
+
+            val applicant = standardAnswers["applicantName"]
+                ?: savedName
+
+            val profile = standardAnswers["profileId"]
+                ?: savedProfileId
+
+            if (applicant.isBlank() || profile.isBlank()) {
+                toast("User Name and StarMaker ID are required")
+                return@primaryButton
+            }
+
+            val customAnswers = mutableMapOf<String, Any>()
+
+            for (control in customControls) {
+                val field = control.field
+
+                val value = if (control.spinner != null) {
+                    val selected = control.spinner.selectedItem
+                        ?.toString()
+                        ?: ""
+
+                    if (selected == "Select an option") "" else selected
+
+                } else {
+                    control.editText?.text?.toString()?.trim() ?: ""
+                }
+
+                if (field.required && value.isBlank()) {
+                    toast("Please answer: ${field.label}")
+                    control.editText?.requestFocus()
+                    return@primaryButton
+                }
+
+                if (value.isNotBlank()) {
+                    customAnswers[field.key] = value
+                }
+            }
+
+            val registrationRef =
+                db.collection("registrations").document()
 
             val registrationNumber =
-                "SMER-" + ref.id.take(10).uppercase(Locale.US)
+                "SMER-" +
+                    registrationRef.id
+                        .take(10)
+                        .uppercase(Locale.US)
 
-            val submittedAt = System.currentTimeMillis()
-
-            val data = hashMapOf(
+            val registrationData = hashMapOf<String, Any>(
                 "registrationNumber" to registrationNumber,
                 "eventId" to eventId,
                 "eventName" to eventName,
                 "uid" to user.uid,
                 "applicantName" to applicant,
-                "profileId" to sid,
-                "idLevel" to idLevel,
-                "roomNumber" to roomNumber,
+                "profileId" to profile,
+                "customAnswers" to customAnswers,
                 "submittedAt" to FieldValue.serverTimestamp(),
                 "status" to "Submitted"
             )
 
-            ref.set(data)
-                .addOnSuccessListener {
+            standardAnswers["idLevel"]?.let {
+                registrationData["idLevel"] = it
+            }
 
+            standardAnswers["roomNumber"]?.let {
+                registrationData["roomNumber"] = it
+            }
+
+            registrationRef.set(registrationData)
+                .addOnSuccessListener {
                     savedName = applicant
-                    savedProfileId = sid
+                    savedProfileId = profile
 
                     showReceipt(
                         registrationNumber,
                         eventName,
                         applicant,
-                        sid,
-                        idLevel,
-                        roomNumber,
-                        submittedAt
+                        profile,
+                        standardAnswers["idLevel"] ?: "",
+                        standardAnswers["roomNumber"] ?: "",
+                        customAnswers
                     )
                 }
                 .addOnFailureListener {
                     toast(
-                        it.message ?: "Registration submission failed"
+                        it.message ?: "Registration submission failed. Check Firestore rules."
                     )
                 }
         })
@@ -829,7 +992,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(makeScroll(root))
     }
 
-    // ---------------- RECEIPT ----------------
+    // ---------------- REGISTRATION RECEIPT ----------------
 
     private fun showReceipt(
         number: String,
@@ -838,9 +1001,8 @@ class MainActivity : AppCompatActivity() {
         profile: String,
         level: String,
         room: String,
-        time: Long
+        customAnswers: Map<String, Any>
     ) {
-
         val root = createScreen()
 
         root.addView(heading("Registration Receipt"))
@@ -852,11 +1014,9 @@ class MainActivity : AppCompatActivity() {
         )
 
         card.addView(space(15))
-
         card.addView(
             text("REGISTRATION NUMBER", 13, muted, true)
         )
-
         card.addView(
             text(number, 25, darkPurple, true)
         )
@@ -865,17 +1025,33 @@ class MainActivity : AppCompatActivity() {
 
         card.addView(text("User Name: $applicant", 16, ink))
         card.addView(text("StarMaker ID: $profile", 16, ink))
-        card.addView(text("ID Level: $level", 16, ink))
-        card.addView(text("Room Number: $room", 16, ink))
+
+        if (level.isNotBlank()) {
+            card.addView(text("ID Level: $level", 16, ink))
+        }
+
+        if (room.isNotBlank()) {
+            card.addView(text("Room Number: $room", 16, ink))
+        }
+
         card.addView(text("Event Name: $event", 16, ink))
 
-        val date = SimpleDateFormat(
-            "dd-MM-yyyy hh:mm a",
-            Locale.getDefault()
-        ).format(Date(time))
+        if (customAnswers.isNotEmpty()) {
+            card.addView(divider())
+            card.addView(
+                text("Additional Answers", 18, darkPurple, true)
+            )
 
-        card.addView(text("Submitted: $date", 14, muted))
-        card.addView(text("Status: SUBMITTED", 16, purple, true))
+            customAnswers.forEach { (key, value) ->
+                card.addView(
+                    text("$key: $value", 15, ink)
+                )
+            }
+        }
+
+        card.addView(
+            text("Status: SUBMITTED", 16, purple, true)
+        )
 
         root.addView(card)
 
@@ -950,7 +1126,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fieldLabel(value: String): TextView {
-        return text(value, 17, darkPurple, true).apply {
+        return text(value, 16, darkPurple, true).apply {
             setPadding(dp(5), dp(8), 0, dp(5))
         }
     }
@@ -965,7 +1141,11 @@ class MainActivity : AppCompatActivity() {
             text = value
             textSize = size.toFloat()
             setTextColor(color)
-            if (bold) typeface = Typeface.DEFAULT_BOLD
+
+            if (bold) {
+                typeface = Typeface.DEFAULT_BOLD
+            }
+
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(6), dp(4), dp(6))
         }
@@ -978,12 +1158,8 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ink)
             setHintTextColor(muted)
             setSingleLine(true)
-            setPadding(
-                dp(17),
-                dp(12),
-                dp(17),
-                dp(12)
-            )
+            setPadding(dp(17), dp(12), dp(17), dp(12))
+
             background = rounded(
                 Color.rgb(250, 246, 252),
                 dp(17),
@@ -1000,12 +1176,7 @@ class MainActivity : AppCompatActivity() {
     private fun readOnly(value: String): TextView {
         return text(value, 16, ink).apply {
             background = rounded(pale, dp(15))
-            setPadding(
-                dp(15),
-                dp(15),
-                dp(15),
-                dp(15)
-            )
+            setPadding(dp(15), dp(15), dp(15), dp(15))
         }
     }
 
@@ -1013,7 +1184,6 @@ class MainActivity : AppCompatActivity() {
         value: String,
         action: () -> Unit
     ): Button {
-
         return Button(this).apply {
             text = value
             isAllCaps = false
@@ -1047,8 +1217,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------------- BOTTOM NAVIGATION TAB ----------------
-
     private fun navTab(
         value: String,
         selected: Boolean
@@ -1058,17 +1226,11 @@ class MainActivity : AppCompatActivity() {
             textSize = 18f
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
-
             minimumHeight = dp(72)
             isClickable = true
             isFocusable = true
 
-            setPadding(
-                dp(8),
-                dp(8),
-                dp(8),
-                dp(8)
-            )
+            setPadding(dp(8), dp(8), dp(8), dp(8))
 
             setTextColor(if (selected) white else ink)
 
