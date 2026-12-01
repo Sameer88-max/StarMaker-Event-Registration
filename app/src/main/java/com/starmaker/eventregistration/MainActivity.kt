@@ -899,7 +899,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 17f
             setTextColor(ink)
             setHintTextColor(muted)
-            singleLine = true
+            setSingleLine(true)
             setPadding(17, 12, 17, 12)
             background = rounded(
                 Color.rgb(250, 246, 252),
