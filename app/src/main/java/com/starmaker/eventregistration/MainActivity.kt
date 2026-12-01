@@ -13,6 +13,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
@@ -47,6 +49,9 @@ class MainActivity : AppCompatActivity() {
     private val muted = Color.rgb(125, 113, 140)
     private val pale = Color.rgb(249, 240, 255)
     private val white = Color.WHITE
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,12 +90,12 @@ class MainActivity : AppCompatActivity() {
         val email = input("Email Address")
         email.inputType =
             InputType.TYPE_CLASS_TEXT or
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
 
         val password = input("Password")
         password.inputType =
             InputType.TYPE_CLASS_TEXT or
-            InputType.TYPE_TEXT_VARIATION_PASSWORD
+                InputType.TYPE_TEXT_VARIATION_PASSWORD
 
         card.addView(fieldLabel("NAME"))
         card.addView(name)
@@ -334,7 +339,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.TOP
             inputType =
                 InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 3
             maxLines = 4
             filters = arrayOf(InputFilter.LengthFilter(150))
@@ -362,7 +367,6 @@ class MainActivity : AppCompatActivity() {
         card.addView(bio)
 
         root.addView(card)
-
         root.addView(space(18))
 
         root.addView(primaryButton("Save Profile") {
@@ -382,7 +386,7 @@ class MainActivity : AppCompatActivity() {
                 return@primaryButton
             }
 
-            val data = hashMapOf<String, Any>(
+            val profileData = hashMapOf<String, Any>(
                 "uid" to user.uid,
                 "name" to n,
                 "profileId" to sid,
@@ -394,7 +398,7 @@ class MainActivity : AppCompatActivity() {
 
             db.collection("users")
                 .document(user.uid)
-                .set(data, SetOptions.merge())
+                .set(profileData, SetOptions.merge())
                 .addOnSuccessListener {
 
                     savedName = n
@@ -423,14 +427,20 @@ class MainActivity : AppCompatActivity() {
         val screen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pale)
+            clipToPadding = false
         }
 
-        // Top status/header area
+        // Header
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = gradient(purple, pink, 28)
-            setPadding(18, 22, 18, 18)
+            setPadding(
+                dp(18),
+                dp(22),
+                dp(18),
+                dp(18)
+            )
         }
 
         val titleRow = LinearLayout(this).apply {
@@ -438,9 +448,10 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val heading = text("Events", 28, white, true)
+        val title = text("Events", 28, white, true)
+
         titleRow.addView(
-            heading,
+            title,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
 
@@ -452,7 +463,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val plus = text("＋", 32, white, true)
-        plus.setPadding(12, 0, 5, 0)
+        plus.setPadding(dp(12), 0, dp(5), 0)
         titleRow.addView(plus)
 
         plus.setOnClickListener {
@@ -462,17 +473,23 @@ class MainActivity : AppCompatActivity() {
         header.addView(titleRow)
         screen.addView(header)
 
-        // Scrollable event content
+        // Event scroll area
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
+            clipToPadding = false
             setBackgroundColor(pale)
         }
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(18, 20, 18, 30)
+            setPadding(
+                dp(18),
+                dp(20),
+                dp(18),
+                dp(30)
+            )
         }
 
         val eventList = LinearLayout(this).apply {
@@ -498,14 +515,19 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        // Bottom navigation
+        // FIXED BOTTOM NAVIGATION
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(15, 15, 15, 15)
-            background = rounded(white, 35)
-            elevation = 12f
+            setPadding(
+                dp(15),
+                dp(12),
+                dp(15),
+                dp(12)
+            )
+            background = rounded(white, dp(35))
+            elevation = dp(12).toFloat()
         }
 
         val profileTab = navTab("◎\nProfile", false)
@@ -513,14 +535,22 @@ class MainActivity : AppCompatActivity() {
 
         bottom.addView(
             profileTab,
-            LinearLayout.LayoutParams(0, 65, 1f).apply {
-                marginEnd = 10
+            LinearLayout.LayoutParams(
+                0,
+                dp(72),
+                1f
+            ).apply {
+                marginEnd = dp(10)
             }
         )
 
         bottom.addView(
             eventTab,
-            LinearLayout.LayoutParams(0, 65, 1f)
+            LinearLayout.LayoutParams(
+                0,
+                dp(72),
+                1f
+            )
         )
 
         profileTab.setOnClickListener {
@@ -531,9 +561,42 @@ class MainActivity : AppCompatActivity() {
             showEvents()
         }
 
-        screen.addView(bottom)
+        // Bottom margin keeps navigation visually separated.
+
+        screen.addView(
+            bottom,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftMargin = dp(12)
+                rightMargin = dp(12)
+                topMargin = dp(8)
+                bottomMargin = dp(8)
+            }
+        )
+
+        // IMPORTANT: Android system navigation bar safe area.
+        // The bottom buttons move above the Android navigation bar.
+
+        ViewCompat.setOnApplyWindowInsetsListener(screen) { view, insets ->
+
+            val navigationInsets = insets.getInsets(
+                WindowInsetsCompat.Type.navigationBars()
+            )
+
+            view.setPadding(
+                0,
+                0,
+                0,
+                navigationInsets.bottom + dp(12)
+            )
+
+            insets
+        }
 
         setContentView(screen)
+        ViewCompat.requestApplyInsets(screen)
 
         // Firebase published events
 
@@ -621,14 +684,19 @@ class MainActivity : AppCompatActivity() {
             textSize = 43f
             gravity = Gravity.CENTER
             setTextColor(purple)
-            setPadding(15, 35, 15, 35)
+            setPadding(
+                dp(15),
+                dp(35),
+                dp(15),
+                dp(35)
+            )
         }
 
         parent.addView(
             illustration,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                310
+                dp(310)
             )
         )
 
@@ -824,7 +892,12 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(22, 25, 22, 25)
+            setPadding(
+                dp(22),
+                dp(25),
+                dp(22),
+                dp(25)
+            )
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
@@ -839,20 +912,25 @@ class MainActivity : AppCompatActivity() {
     private fun createCard(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 22, 20, 22)
+            setPadding(
+                dp(20),
+                dp(22),
+                dp(20),
+                dp(22)
+            )
             background = rounded(
                 white,
-                27,
+                dp(27),
                 Color.rgb(238, 225, 244)
             )
-            elevation = 7f
+            elevation = dp(7).toFloat()
 
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = 12
-                bottomMargin = 12
+                topMargin = dp(12)
+                bottomMargin = dp(12)
             }
         }
     }
@@ -860,20 +938,20 @@ class MainActivity : AppCompatActivity() {
     private fun heading(value: String): TextView {
         return text(value, 27, white, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 12)
+            setPadding(0, dp(12), 0, dp(12))
         }
     }
 
     private fun subtitle(value: String): TextView {
         return text(value, 15, white).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 5, 0, 15)
+            setPadding(0, dp(5), 0, dp(15))
         }
     }
 
     private fun fieldLabel(value: String): TextView {
         return text(value, 17, darkPurple, true).apply {
-            setPadding(5, 8, 0, 5)
+            setPadding(dp(5), dp(8), 0, dp(5))
         }
     }
 
@@ -889,7 +967,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(color)
             if (bold) typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 6, 4, 6)
+            setPadding(dp(4), dp(6), dp(4), dp(6))
         }
     }
 
@@ -900,24 +978,34 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ink)
             setHintTextColor(muted)
             setSingleLine(true)
-            setPadding(17, 12, 17, 12)
+            setPadding(
+                dp(17),
+                dp(12),
+                dp(17),
+                dp(12)
+            )
             background = rounded(
                 Color.rgb(250, 246, 252),
-                17,
+                dp(17),
                 Color.rgb(222, 211, 228)
             )
 
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                59
+                dp(59)
             )
         }
     }
 
     private fun readOnly(value: String): TextView {
         return text(value, 16, ink).apply {
-            background = rounded(pale, 15)
-            setPadding(15, 15, 15, 15)
+            background = rounded(pale, dp(15))
+            setPadding(
+                dp(15),
+                dp(15),
+                dp(15),
+                dp(15)
+            )
         }
     }
 
@@ -932,19 +1020,17 @@ class MainActivity : AppCompatActivity() {
             textSize = 17f
             setTextColor(white)
             typeface = Typeface.DEFAULT_BOLD
-
-            background = gradient(purple, pink, 18)
-
-            elevation = 5f
+            background = gradient(purple, pink, dp(18))
+            elevation = dp(5).toFloat()
 
             setOnClickListener { action() }
 
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                57
+                dp(57)
             ).apply {
-                topMargin = 10
-                bottomMargin = 8
+                topMargin = dp(10)
+                bottomMargin = dp(8)
             }
         }
     }
@@ -961,6 +1047,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ---------------- BOTTOM NAVIGATION TAB ----------------
+
     private fun navTab(
         value: String,
         selected: Boolean
@@ -970,11 +1058,24 @@ class MainActivity : AppCompatActivity() {
             textSize = 18f
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
+
+            minimumHeight = dp(72)
+            isClickable = true
+            isFocusable = true
+
+            setPadding(
+                dp(8),
+                dp(8),
+                dp(8),
+                dp(8)
+            )
+
             setTextColor(if (selected) white else ink)
+
             background = if (selected) {
-                gradient(purple, pink, 17)
+                gradient(purple, pink, dp(17))
             } else {
-                rounded(Color.rgb(222, 218, 230), 17)
+                rounded(Color.rgb(222, 218, 230), dp(17))
             }
         }
     }
@@ -987,8 +1088,9 @@ class MainActivity : AppCompatActivity() {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = radius.toFloat()
+
             if (stroke != Color.TRANSPARENT) {
-                setStroke(1, stroke)
+                setStroke(dp(1), stroke)
             }
         }
     }
@@ -1009,12 +1111,13 @@ class MainActivity : AppCompatActivity() {
     private fun divider(): View {
         return View(this).apply {
             setBackgroundColor(Color.LTGRAY)
+
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                1
+                dp(1)
             ).apply {
-                topMargin = 12
-                bottomMargin = 12
+                topMargin = dp(12)
+                bottomMargin = dp(12)
             }
         }
     }
@@ -1023,7 +1126,7 @@ class MainActivity : AppCompatActivity() {
         return View(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 1,
-                height
+                dp(height)
             )
         }
     }
