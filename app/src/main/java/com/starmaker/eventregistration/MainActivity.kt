@@ -226,7 +226,6 @@ class MainActivity : AppCompatActivity() {
             "uid" to user.uid,
             "name" to userName,
             "email" to (user.email ?: ""),
-            "profileId" to "",
             "updatedAt" to System.currentTimeMillis()
         )
 
