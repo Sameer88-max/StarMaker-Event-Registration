@@ -1,4 +1,3 @@
-
 package com.starmaker.eventregistration
 
 import android.app.Activity
@@ -21,6 +20,8 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -32,8 +33,6 @@ class MainActivity : AppCompatActivity() {
     private var eventsListener: ListenerRegistration? = null
     private var pendingName = ""
     private var savedName = "User"
-    private var savedPhone = ""
-    private var savedBio = ""
     private var savedGender = "Prefer Not to Say"
     private var accountData = hashMapOf<String, Any>()
 
@@ -44,7 +43,7 @@ class MainActivity : AppCompatActivity() {
     private val darkPurple = Color.rgb(70, 25, 120)
     private val ink = Color.rgb(42, 35, 65)
     private val muted = Color.rgb(125, 113, 140)
-    private val pale = Color.rgb(249, 240, 255)
+    private val pale = Color.rgb(247, 244, 252)
     private val white = Color.WHITE
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,7 +94,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(heading("StarMaker"))
         root.addView(subtitle("OFFICIAL ACCOUNT"))
 
-        val card = card()
+        val form = card()
         val name = input("Full Name")
         val email = input("Email Address")
         email.inputType =
@@ -107,14 +106,14 @@ class MainActivity : AppCompatActivity() {
             InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_PASSWORD
 
-        card.addView(label("NAME"))
-        card.addView(name)
-        card.addView(label("EMAIL"))
-        card.addView(email)
-        card.addView(label("PASSWORD"))
-        card.addView(password)
+        form.addView(label("NAME"))
+        form.addView(name)
+        form.addView(label("EMAIL"))
+        form.addView(email)
+        form.addView(label("PASSWORD"))
+        form.addView(password)
 
-        card.addView(button("LOGIN") {
+        form.addView(button("LOGIN") {
             val e = email.text.toString().trim()
             val p = password.text.toString()
 
@@ -124,15 +123,13 @@ class MainActivity : AppCompatActivity() {
             }
 
             auth.signInWithEmailAndPassword(e, p)
-                .addOnSuccessListener {
-                    loadProfile()
-                }
+                .addOnSuccessListener { loadProfile() }
                 .addOnFailureListener {
                     toast(it.message ?: "Login failed")
                 }
         })
 
-        card.addView(button("CREATE ACCOUNT") {
+        form.addView(button("CREATE ACCOUNT") {
             val n = name.text.toString().trim()
             val e = email.text.toString().trim()
             val p = password.text.toString()
@@ -145,22 +142,20 @@ class MainActivity : AppCompatActivity() {
             pendingName = n
 
             auth.createUserWithEmailAndPassword(e, p)
-                .addOnSuccessListener {
-                    createUser()
-                }
+                .addOnSuccessListener { createUser() }
                 .addOnFailureListener {
                     toast(it.message ?: "Account creation failed")
                 }
         })
 
-        card.addView(button("CONTINUE WITH GOOGLE") {
+        form.addView(button("CONTINUE WITH GOOGLE") {
             startActivityForResult(
                 googleClient.signInIntent,
                 googleRequestCode
             )
         })
 
-        card.addView(button("FORGOT PASSWORD") {
+        form.addView(button("FORGOT PASSWORD") {
             val e = email.text.toString().trim()
 
             if (e.isBlank()) {
@@ -177,7 +172,7 @@ class MainActivity : AppCompatActivity() {
                 }
         })
 
-        root.addView(card)
+        root.addView(form)
         setContentView(scroll(root))
     }
 
@@ -262,13 +257,10 @@ class MainActivity : AppCompatActivity() {
 
         userRef().get()
             .addOnSuccessListener { doc ->
-
                 savedName = doc.getString("name")
                     ?: auth.currentUser?.displayName
                     ?: "User"
 
-                savedPhone = doc.getString("phone") ?: ""
-                savedBio = doc.getString("bio") ?: ""
                 savedGender = doc.getString("gender")
                     ?: "Prefer Not to Say"
 
@@ -303,19 +295,13 @@ class MainActivity : AppCompatActivity() {
         header.addView(text("Official Event Registration", 14, white))
         root.addView(header)
 
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(15), dp(16), dp(20))
-        }
-
         val eventList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(12), dp(15), dp(20))
         }
 
-        content.addView(eventList)
-
         val scroller = ScrollView(this)
-        scroller.addView(content)
+        scroller.addView(eventList)
 
         root.addView(
             scroller,
@@ -331,13 +317,15 @@ class MainActivity : AppCompatActivity() {
             .whereEqualTo("published", true)
             .addSnapshotListener { result, error ->
 
-                if (isFinishing || isDestroyed) return@addSnapshotListener
+                if (isFinishing || isDestroyed) {
+                    return@addSnapshotListener
+                }
 
                 eventList.removeAllViews()
 
                 if (error != null) {
                     eventList.addView(
-                        text("Unable to load events: ${error.localizedMessage}", 15, muted)
+                        text("Unable to load events", 15, muted)
                     )
                     return@addSnapshotListener
                 }
@@ -350,39 +338,33 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 result.documents.forEach { doc ->
-
                     val eventId = doc.id
                     val title = doc.getString("title")
                         ?: doc.getString("eventName")
                         ?: "StarMaker Event"
 
-                    val date = doc.getString("date") ?: ""
-                    val time = doc.getString("time") ?: ""
-                    val venue = doc.getString("venue") ?: ""
-                    val host = doc.getString("host") ?: ""
-                    val details = doc.getString("details") ?: ""
-
                     val eventCard = card()
-                    eventCard.addView(text(title, 21, darkPurple, true))
 
-                    if (details.isNotBlank()) {
-                        eventCard.addView(text(details, 15, muted))
-                    }
+                    eventCard.addView(
+                        text(title, 21, darkPurple, true)
+                    )
 
-                    if (date.isNotBlank()) {
-                        eventCard.addView(text("Date: $date", 15, ink))
-                    }
-
-                    if (time.isNotBlank()) {
-                        eventCard.addView(text("Time: $time", 15, ink))
-                    }
-
-                    if (venue.isNotBlank()) {
-                        eventCard.addView(text("Venue: $venue", 15, ink))
-                    }
-
-                    if (host.isNotBlank()) {
-                        eventCard.addView(text("Host: $host", 15, ink))
+                    listOf(
+                        "Date" to doc.getString("date"),
+                        "Time" to doc.getString("time"),
+                        "Venue" to doc.getString("venue"),
+                        "Host" to doc.getString("host"),
+                        "Details" to doc.getString("details")
+                    ).forEach { pair ->
+                        if (!pair.second.isNullOrBlank()) {
+                            eventCard.addView(
+                                text(
+                                    "${pair.first}: ${pair.second}",
+                                    14,
+                                    ink
+                                )
+                            )
+                        }
                     }
 
                     eventCard.addView(button("REGISTER NOW") {
@@ -400,7 +382,11 @@ class MainActivity : AppCompatActivity() {
     ) {
         val user = auth.currentUser ?: return
 
-        val card = card()
+        val root = screen()
+        root.addView(heading("Event Registration"))
+        root.addView(subtitle(eventName))
+
+        val form = card()
         val name = input("Applicant Name")
         name.setText(savedName)
 
@@ -410,22 +396,18 @@ class MainActivity : AppCompatActivity() {
 
         val room = input("Room Number")
 
-        card.addView(label("USER NAME"))
-        card.addView(name)
-        card.addView(label("STAMAKER ID"))
-        card.addView(profileId)
-        card.addView(label("ID LEVEL"))
-        card.addView(level)
-        card.addView(label("ROOM NUMBER"))
-        card.addView(room)
+        form.addView(label("USER NAME"))
+        form.addView(name)
+        form.addView(label("STAMAKER ID"))
+        form.addView(profileId)
+        form.addView(label("ID LEVEL"))
+        form.addView(level)
+        form.addView(label("ROOM NUMBER"))
+        form.addView(room)
 
-        val root = screen()
-        root.addView(heading("Event Registration"))
-        root.addView(subtitle(eventName))
-        root.addView(card)
+        root.addView(form)
 
         root.addView(button("SUBMIT REGISTRATION") {
-
             val n = name.text.toString().trim()
             val sid = profileId.text.toString().trim()
 
@@ -435,12 +417,11 @@ class MainActivity : AppCompatActivity() {
             }
 
             val ref = db.collection("registrations").document()
-
-            val registrationNumber =
+            val number =
                 "SMER-" + ref.id.take(10).uppercase(Locale.US)
 
             val data = hashMapOf<String, Any>(
-                "registrationNumber" to registrationNumber,
+                "registrationNumber" to number,
                 "eventId" to eventId,
                 "eventName" to eventName,
                 "uid" to user.uid,
@@ -454,7 +435,7 @@ class MainActivity : AppCompatActivity() {
 
             ref.set(data)
                 .addOnSuccessListener {
-                    toast("Registration submitted: $registrationNumber")
+                    toast("Registration submitted: $number")
                     showEvents()
                 }
                 .addOnFailureListener {
@@ -469,73 +450,281 @@ class MainActivity : AppCompatActivity() {
         setContentView(scroll(root))
     }
 
-    // ---------------- PROFILE MENU ----------------
+    // ---------------- STARMAKER PROFILE ----------------
 
     private fun showProfile() {
         stopListener()
 
-        val root = screen()
-        root.addView(heading("My Profile"))
-        root.addView(subtitle("ACCOUNT CENTER"))
-
         val user = auth.currentUser ?: return
 
-        val profileCard = card()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(pale)
+        }
 
-        profileCard.addView(
-            text(savedName, 23, darkPurple, true)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(25), dp(18), dp(25))
+            background = gradient(
+                Color.rgb(65, 30, 130),
+                Color.rgb(155, 65, 190)
+            )
+        }
+
+        header.addView(
+            text("MY PROFILE", 22, white, true).apply {
+                gravity = Gravity.CENTER
+            }
         )
 
-        profileCard.addView(
-            text("Permanent Account ID", 13, muted, true)
+        val avatar = TextView(this).apply {
+            text = savedName.firstOrNull()
+                ?.uppercaseChar()?.toString() ?: "U"
+            textSize = 34f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(white)
+            gravity = Gravity.CENTER
+            background = rounded(
+                Color.rgb(105, 65, 175),
+                dp(60)
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                dp(92), dp(92)
+            ).apply {
+                topMargin = dp(15)
+                bottomMargin = dp(10)
+            }
+        }
+
+        header.addView(avatar)
+
+        header.addView(
+            text(savedName, 23, white, true).apply {
+                gravity = Gravity.CENTER
+            }
         )
 
-        profileCard.addView(
-            text(user.uid, 13, ink)
+        header.addView(
+            text("StarMaker Member", 14, white).apply {
+                gravity = Gravity.CENTER
+            }
         )
 
-        profileCard.addView(
-            text("Email: ${user.email ?: ""}", 14, ink)
+        header.addView(
+            text("UID: ${user.uid}", 12, white).apply {
+                gravity = Gravity.CENTER
+            }
         )
 
-        root.addView(profileCard)
-
-        val menu = listOf(
-            "👤  Name",
-            "🆔  ID Number",
-            "⭐  ID Level",
-            "👑  VIP",
-            "➡️  Following",
-            "👥  Followers",
-            "⚧️  Gender",
-            "🛍️  Store",
-            "👛  Wallet",
-            "🪙  Coins",
-            "💎  Black Diamonds",
-            "💸  Withdrawal",
-            "💚  Easypaisa",
-            "❤️  JazzCash",
-            "🏦  Accounts",
-            "✅  Submit",
-            "🏢  Department",
-            "🎖️  BSD"
+        header.addView(
+            text(user.email ?: "", 13, white).apply {
+                gravity = Gravity.CENTER
+            }
         )
 
-        menu.forEach { item ->
-            root.addView(button(item) {
-                openSection(item.substringAfter("  ").trim())
+        root.addView(header)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(20))
+        }
+
+        // Profile statistics
+        val stats = card().apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        fun stat(title: String, value: String) {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+            }
+
+            col.addView(
+                text(value, 19, darkPurple, true).apply {
+                    gravity = Gravity.CENTER
+                }
+            )
+
+            col.addView(
+                text(title, 12, muted).apply {
+                    gravity = Gravity.CENTER
+                }
+            )
+
+            stats.addView(
+                col,
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+        }
+
+        stat(
+            "Following",
+            accountData["followingCount"]?.toString() ?: "0"
+        )
+        stat(
+            "Followers",
+            accountData["followersCount"]?.toString() ?: "0"
+        )
+        stat(
+            "ID Level",
+            accountData["idLevel"]?.toString() ?: "1"
+        )
+
+        content.addView(stats)
+
+        // Wallet card
+        val wallet = card()
+
+        wallet.addView(
+            text("MY WALLET", 17, darkPurple, true)
+        )
+
+        val balances = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        fun balance(title: String, value: String) {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(5), dp(8), dp(5), dp(8))
+            }
+
+            col.addView(text(title, 13, muted))
+            col.addView(text(value, 19, ink, true))
+
+            balances.addView(
+                col,
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
+        }
+
+        balance(
+            "Coins",
+            (accountData["coins"]
+                ?: accountData["coinBalance"] ?: 0).toString()
+        )
+
+        balance(
+            "Black Diamonds",
+            (accountData["blackDiamonds"]
+                ?: accountData["diamondBalance"] ?: 0).toString()
+        )
+
+        wallet.addView(balances)
+
+        wallet.addView(button("OPEN WALLET") {
+            walletScreen()
+        })
+
+        content.addView(wallet)
+
+        // Menu groups
+        addProfileGroup(
+            content,
+            "ACCOUNT",
+            listOf(
+                "👤  Name",
+                "🆔  ID Number",
+                "⭐  ID Level",
+                "👑  VIP",
+                "⚧️  Gender"
+            )
+        )
+
+        addProfileGroup(
+            content,
+            "SOCIAL",
+            listOf(
+                "➡️  Following",
+                "👥  Followers"
+            )
+        )
+
+        addProfileGroup(
+            content,
+            "STORE & WALLET",
+            listOf(
+                "🛍️  Store",
+                "🪙  Coins",
+                "💎  Black Diamonds",
+                "💸  Withdrawal",
+                "👛  Wallet"
+            )
+        )
+
+        addProfileGroup(
+            content,
+            "PAYMENT ACCOUNTS",
+            listOf(
+                "💚  Easypaisa",
+                "❤️  JazzCash",
+                "🏦  Accounts"
+            )
+        )
+
+        addProfileGroup(
+            content,
+            "APPLICATIONS",
+            listOf(
+                "✅  Submit",
+                "🏢  Department",
+                "🎖️  BSD"
+            )
+        )
+
+        // Coins Seller access is granted from owner panel.
+        val sellerAccess =
+            accountData["coinSellerAccess"] == true
+
+        if (sellerAccess) {
+            content.addView(
+                text("SELLER CENTER", 16, darkPurple, true)
+            )
+
+            content.addView(button("🪙  COINS SELLER DASHBOARD") {
+                sellerDashboard()
             })
         }
 
-        root.addView(button("LOG OUT") {
+        content.addView(button("LOG OUT") {
             stopListener()
             auth.signOut()
             googleClient.signOut()
             showLogin()
         })
 
+        root.addView(
+            ScrollView(this).apply {
+                isFillViewport = true
+                addView(content)
+            },
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
+
         root.addView(bottomNavigation("Profile"))
-        setContentView(scroll(root))
+        setContentView(root)
+    }
+
+    private fun addProfileGroup(
+        parent: LinearLayout,
+        title: String,
+        items: List<String>
+    ) {
+        parent.addView(
+            text(title, 16, darkPurple, true)
+        )
+
+        items.forEach { item ->
+            parent.addView(button(item) {
+                openSection(
+                    item.substringAfter("  ").trim()
+                )
+            })
+        }
     }
 
     // ---------------- ACCOUNT SECTIONS ----------------
@@ -547,19 +736,13 @@ class MainActivity : AppCompatActivity() {
             "Name" -> nameScreen()
             "ID Number" -> informationScreen(
                 "ID Number",
-                "Your permanent account ID is your Firebase account UID:\n${userId()}"
+                "Your permanent account ID:\n${userId()}"
             )
             "ID Level" -> loadAccountInformation(
-                "ID Level",
-                "idLevel",
-                "exp",
-                "ID Level information"
+                "ID Level", "idLevel", "exp"
             )
             "VIP" -> loadAccountInformation(
-                "VIP",
-                "vipStatus",
-                "vipExpiry",
-                "VIP information"
+                "VIP", "vipStatus", "vipExpiry"
             )
             "Following" -> listScreen("following")
             "Followers" -> listScreen("followers")
@@ -567,16 +750,10 @@ class MainActivity : AppCompatActivity() {
             "Store" -> storeScreen()
             "Wallet" -> walletScreen()
             "Coins" -> loadAccountInformation(
-                "Coins",
-                "coins",
-                "coinBalance",
-                "Coin balance"
+                "Coins", "coins", "coinBalance"
             )
             "Black Diamonds" -> loadAccountInformation(
-                "Black Diamonds",
-                "blackDiamonds",
-                "diamondBalance",
-                "Diamond balance"
+                "Black Diamonds", "blackDiamonds", "diamondBalance"
             )
             "Withdrawal" -> withdrawalScreen()
             "Easypaisa" -> paymentScreen("Easypaisa")
@@ -595,13 +772,13 @@ class MainActivity : AppCompatActivity() {
         val root = screen()
         root.addView(heading("Name"))
 
-        val card = card()
+        val form = card()
         val name = input("Enter your name")
         name.setText(savedName)
 
-        card.addView(label("DISPLAY NAME"))
-        card.addView(name)
-        root.addView(card)
+        form.addView(label("DISPLAY NAME"))
+        form.addView(name)
+        root.addView(form)
 
         root.addView(button("SAVE NAME") {
             val value = name.text.toString().trim()
@@ -611,18 +788,16 @@ class MainActivity : AppCompatActivity() {
                 return@button
             }
 
-            userRef().update(
-                mapOf(
-                    "name" to value,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).addOnSuccessListener {
-                savedName = value
-                toast("Name updated")
-                showProfile()
-            }.addOnFailureListener {
-                toast(it.message ?: "Name update failed")
-            }
+            userRef().update("name", value)
+                .addOnSuccessListener {
+                    savedName = value
+                    accountData["name"] = value
+                    toast("Name updated")
+                    showProfile()
+                }
+                .addOnFailureListener {
+                    toast(it.message ?: "Name update failed")
+                }
         })
 
         root.addView(secondary("BACK") { showProfile() })
@@ -635,12 +810,9 @@ class MainActivity : AppCompatActivity() {
         val root = screen()
         root.addView(heading("Gender"))
 
-        val card = card()
+        val form = card()
         val choices = listOf(
-            "Male",
-            "Female",
-            "Other",
-            "Prefer Not to Say"
+            "Male", "Female", "Other", "Prefer Not to Say"
         )
 
         val spinner = Spinner(this)
@@ -653,9 +825,9 @@ class MainActivity : AppCompatActivity() {
         val selected = choices.indexOf(savedGender)
         if (selected >= 0) spinner.setSelection(selected)
 
-        card.addView(label("SELECT GENDER"))
-        card.addView(spinner)
-        root.addView(card)
+        form.addView(label("SELECT GENDER"))
+        form.addView(spinner)
+        root.addView(form)
 
         root.addView(button("SAVE") {
             val value = spinner.selectedItem.toString()
@@ -704,7 +876,6 @@ class MainActivity : AppCompatActivity() {
             .whereEqualTo("published", true)
             .get()
             .addOnSuccessListener { result ->
-
                 root.removeView(loading)
 
                 if (result.isEmpty) {
@@ -724,13 +895,17 @@ class MainActivity : AppCompatActivity() {
                         text("Price: $price coins", 14, ink)
                     )
                     itemCard.addView(
-                        text("Preview URL: ${doc.getString("imageUrl") ?: "Not available"}", 12, muted)
+                        text(
+                            "Preview: ${doc.getString("imageUrl") ?: "Not available"}",
+                            12,
+                            muted
+                        )
                     )
 
                     itemCard.addView(button("VIEW ITEM") {
                         informationScreen(
                             title,
-                            "Price: $price coins\n\nPurchases require verified server-side processing."
+                            "Price: $price coins\n\nPurchases require verified payment processing."
                         )
                     })
 
@@ -748,16 +923,18 @@ class MainActivity : AppCompatActivity() {
         val root = screen()
         root.addView(heading("Wallet"))
 
-        val card = card()
-        card.addView(text("Wallet Balance", 18, darkPurple, true))
-        card.addView(
+        val wallet = card()
+        wallet.addView(
+            text("Wallet Balance", 18, darkPurple, true)
+        )
+        wallet.addView(
             text(
                 "Coins: ${accountData["coins"] ?: 0}",
                 18,
                 ink
             )
         )
-        card.addView(
+        wallet.addView(
             text(
                 "Black Diamonds: ${accountData["blackDiamonds"] ?: 0}",
                 18,
@@ -765,23 +942,18 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        root.addView(card)
+        root.addView(wallet)
 
-        root.addView(button("RECHARGE HISTORY") {
-            historyScreen("rechargeHistory")
-        })
-
-        root.addView(button("INCOME HISTORY") {
-            historyScreen("incomeHistory")
-        })
-
-        root.addView(button("TRANSFER HISTORY") {
-            historyScreen("transferHistory")
-        })
-
-        root.addView(button("WITHDRAWAL HISTORY") {
-            historyScreen("withdrawalHistory")
-        })
+        listOf(
+            "rechargeHistory" to "RECHARGE HISTORY",
+            "incomeHistory" to "INCOME HISTORY",
+            "transferHistory" to "TRANSFER HISTORY",
+            "withdrawalHistory" to "WITHDRAWAL HISTORY"
+        ).forEach { item ->
+            root.addView(button(item.second) {
+                historyScreen(item.first)
+            })
+        }
 
         root.addView(secondary("BACK") { showProfile() })
         setContentView(scroll(root))
@@ -793,8 +965,7 @@ class MainActivity : AppCompatActivity() {
         val root = screen()
         root.addView(heading("User Withdrawal"))
 
-        val card = card()
-
+        val form = card()
         val amount = input("Enter withdrawal amount")
         amount.inputType = InputType.TYPE_CLASS_NUMBER
 
@@ -807,17 +978,16 @@ class MainActivity : AppCompatActivity() {
 
         val account = input("Payment account number")
 
-        card.addView(label("AMOUNT"))
-        card.addView(amount)
-        card.addView(label("PAYMENT METHOD"))
-        card.addView(method)
-        card.addView(label("ACCOUNT NUMBER"))
-        card.addView(account)
+        form.addView(label("AMOUNT"))
+        form.addView(amount)
+        form.addView(label("PAYMENT METHOD"))
+        form.addView(method)
+        form.addView(label("ACCOUNT NUMBER"))
+        form.addView(account)
 
-        root.addView(card)
+        root.addView(form)
 
         root.addView(button("SUBMIT WITHDRAWAL REQUEST") {
-
             val value = amount.text.toString().toLongOrNull()
             val accountNumber = account.text.toString().trim()
 
@@ -826,7 +996,14 @@ class MainActivity : AppCompatActivity() {
                 return@button
             }
 
-            val request = db.collection("withdrawalRequests").document()
+            val request =
+                db.collection("withdrawalRequests").document()
+
+            val now = Date()
+            val dateTime = SimpleDateFormat(
+                "dd-MM-yyyy hh:mm a",
+                Locale.getDefault()
+            ).format(now)
 
             val data = hashMapOf<String, Any>(
                 "requestId" to request.id,
@@ -837,15 +1014,22 @@ class MainActivity : AppCompatActivity() {
                 "accountNumber" to accountNumber,
                 "status" to "Pending",
                 "sellerId" to (accountData["assignedSellerId"] ?: ""),
-                "createdAt" to FieldValue.serverTimestamp()
+                "createdAt" to FieldValue.serverTimestamp(),
+                "submittedDateTime" to dateTime
             )
 
             request.set(data)
                 .addOnSuccessListener {
-                    toast("Withdrawal request submitted")
                     informationScreen(
-                        "Withdrawal Submitted",
-                        "Request ID:\n${request.id}\n\nStatus: Pending\n\nYour assigned Coins Seller will review the request and forward it to Owner."
+                        "Withdrawal Slip",
+                        "Request ID:\n${request.id}\n\n" +
+                            "Name: $savedName\n" +
+                            "Amount: $value\n" +
+                            "Method: ${method.selectedItem}\n" +
+                            "Account: $accountNumber\n" +
+                            "Date & Time: $dateTime\n\n" +
+                            "Status: Pending\n\n" +
+                            "Your assigned Coins Seller will review this request."
                     )
                 }
                 .addOnFailureListener {
@@ -857,26 +1041,164 @@ class MainActivity : AppCompatActivity() {
         setContentView(scroll(root))
     }
 
+    // ---------------- SELLER DASHBOARD ----------------
+
+    private fun sellerDashboard() {
+        val root = screen()
+        root.addView(heading("Coins Seller"))
+        root.addView(subtitle("SELLER DASHBOARD"))
+
+        if (accountData["coinSellerAccess"] != true) {
+            informationScreen(
+                "Access Denied",
+                "Coins Seller access has not been granted by Owner."
+            )
+            return
+        }
+
+        val form = card()
+        val targetId = input("Enter User ID")
+        val amount = input("Enter Coins Amount")
+        amount.inputType = InputType.TYPE_CLASS_NUMBER
+
+        form.addView(label("CUSTOMER USER ID"))
+        form.addView(targetId)
+        form.addView(label("COINS AMOUNT"))
+        form.addView(amount)
+        root.addView(form)
+
+        root.addView(button("SELL COINS") {
+            val uid = targetId.text.toString().trim()
+            val coins = amount.text.toString().toLongOrNull()
+
+            if (uid.isBlank() || coins == null || coins <= 0) {
+                toast("Enter valid User ID and coin amount")
+                return@button
+            }
+
+            if (uid == userId()) {
+                toast("You cannot sell coins to your own account")
+                return@button
+            }
+
+            val customer = db.collection("users").document(uid)
+            val sale = db.collection("coinSales").document()
+
+            db.runTransaction { transaction ->
+                val customerDoc = transaction.get(customer)
+                if (!customerDoc.exists()) {
+                    throw IllegalStateException("Customer not found")
+                }
+
+                transaction.update(
+                    customer,
+                    "coins",
+                    FieldValue.increment(coins)
+                )
+
+                transaction.set(
+                    sale,
+                    mapOf(
+                        "saleId" to sale.id,
+                        "sellerId" to userId(),
+                        "customerId" to uid,
+                        "amount" to coins,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.addOnSuccessListener {
+                toast("Coin sale submitted")
+                targetId.setText("")
+                amount.setText("")
+            }.addOnFailureListener {
+                toast(it.message ?: "Coin sale failed")
+            }
+        })
+
+        root.addView(button("MY SELLER WITHDRAWAL") {
+            sellerWithdrawalScreen()
+        })
+
+        root.addView(secondary("BACK TO PROFILE") {
+            showProfile()
+        })
+
+        setContentView(scroll(root))
+    }
+
+    private fun sellerWithdrawalScreen() {
+        val root = screen()
+        root.addView(heading("Seller Withdrawal"))
+
+        val form = card()
+        val amount = input("Enter withdrawal amount")
+        amount.inputType = InputType.TYPE_CLASS_NUMBER
+
+        val details = input("Payment account details")
+
+        form.addView(label("AMOUNT"))
+        form.addView(amount)
+        form.addView(label("PAYMENT ACCOUNT"))
+        form.addView(details)
+        root.addView(form)
+
+        root.addView(button("APPLY WITHDRAWAL") {
+            val value = amount.text.toString().toLongOrNull()
+            val account = details.text.toString().trim()
+
+            if (value == null || value <= 0 || account.isBlank()) {
+                toast("Enter valid amount and account details")
+                return@button
+            }
+
+            val ref = db.collection("sellerWithdrawals").document()
+
+            ref.set(
+                mapOf(
+                    "requestId" to ref.id,
+                    "sellerId" to userId(),
+                    "amount" to value,
+                    "accountDetails" to account,
+                    "status" to "Pending",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).addOnSuccessListener {
+                informationScreen(
+                    "Seller Withdrawal Slip",
+                    "Request ID: ${ref.id}\n\n" +
+                        "Amount: $value\n" +
+                        "Date & Time: ${SimpleDateFormat(
+                            "dd-MM-yyyy hh:mm a",
+                            Locale.getDefault()
+                        ).format(Date())}\n\nStatus: Pending"
+                )
+            }.addOnFailureListener {
+                toast(it.message ?: "Withdrawal failed")
+            }
+        })
+
+        root.addView(secondary("BACK") { sellerDashboard() })
+        setContentView(scroll(root))
+    }
+
     // ---------------- PAYMENT ACCOUNTS ----------------
 
     private fun paymentScreen(type: String) {
         val root = screen()
         root.addView(heading(type))
 
-        val card = card()
-
+        val form = card()
         val holder = input("Account Holder Name")
         val number = input(
             if (type == "Bank") "Account Number / IBAN"
             else "Mobile Number"
         )
 
-        card.addView(label("ACCOUNT HOLDER"))
-        card.addView(holder)
-        card.addView(label("ACCOUNT NUMBER"))
-        card.addView(number)
-
-        root.addView(card)
+        form.addView(label("ACCOUNT HOLDER"))
+        form.addView(holder)
+        form.addView(label("ACCOUNT NUMBER"))
+        form.addView(number)
+        root.addView(form)
 
         root.addView(button("SAVE ACCOUNT") {
             val h = holder.text.toString().trim()
@@ -939,7 +1261,7 @@ class MainActivity : AppCompatActivity() {
         val root = screen()
         root.addView(heading(type))
 
-        val card = card()
+        val form = card()
         val name = input("Applicant Name")
         name.setText(savedName)
 
@@ -953,14 +1275,13 @@ class MainActivity : AppCompatActivity() {
 
         val details = input("Additional Details")
 
-        card.addView(label("NAME"))
-        card.addView(name)
-        card.addView(label("REQUIRED CODE"))
-        card.addView(code)
-        card.addView(label("DETAILS"))
-        card.addView(details)
-
-        root.addView(card)
+        form.addView(label("NAME"))
+        form.addView(name)
+        form.addView(label("REQUIRED CODE"))
+        form.addView(code)
+        form.addView(label("DETAILS"))
+        form.addView(details)
+        root.addView(form)
 
         root.addView(button("SUBMIT APPLICATION") {
             val n = name.text.toString().trim()
@@ -973,25 +1294,23 @@ class MainActivity : AppCompatActivity() {
 
             val ref = db.collection("applications").document()
 
-            val data = hashMapOf<String, Any>(
-                "applicationId" to ref.id,
-                "uid" to userId(),
-                "name" to n,
-                "type" to type,
-                "requiredCode" to c,
-                "details" to details.text.toString().trim(),
-                "status" to "Pending",
-                "createdAt" to FieldValue.serverTimestamp()
-            )
-
-            ref.set(data)
-                .addOnSuccessListener {
-                    toast("Application submitted")
-                    showProfile()
-                }
-                .addOnFailureListener {
-                    toast(it.message ?: "Application failed")
-                }
+            ref.set(
+                mapOf(
+                    "applicationId" to ref.id,
+                    "uid" to userId(),
+                    "name" to n,
+                    "type" to type,
+                    "requiredCode" to c,
+                    "details" to details.text.toString().trim(),
+                    "status" to "Pending",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).addOnSuccessListener {
+                toast("Application submitted")
+                showProfile()
+            }.addOnFailureListener {
+                toast(it.message ?: "Application failed")
+            }
         })
 
         root.addView(secondary("BACK") { showProfile() })
@@ -1002,7 +1321,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun listScreen(collection: String) {
         val root = screen()
-        root.addView(heading(collection.replaceFirstChar { it.uppercase() }))
+        root.addView(
+            heading(collection.replaceFirstChar { it.uppercase() })
+        )
 
         val status = text("Loading...", 15, muted)
         root.addView(status)
@@ -1012,7 +1333,9 @@ class MainActivity : AppCompatActivity() {
                 root.removeView(status)
 
                 if (result.isEmpty) {
-                    root.addView(text("No records available", 15, muted))
+                    root.addView(
+                        text("No records available", 15, muted)
+                    )
                 } else {
                     result.documents.forEach { doc ->
                         val item = card()
@@ -1052,13 +1375,29 @@ class MainActivity : AppCompatActivity() {
                 root.removeView(loading)
 
                 if (result.isEmpty) {
-                    root.addView(text("No history available", 15, muted))
+                    root.addView(
+                        text("No history available", 15, muted)
+                    )
                 } else {
                     result.documents.forEach { doc ->
                         val item = card()
-                        item.addView(text(doc.id, 14, darkPurple, true))
-                        item.addView(text("Status: ${doc.getString("status") ?: "N/A"}", 14, ink))
-                        item.addView(text("Amount: ${doc.get("amount") ?: "N/A"}", 14, ink))
+                        item.addView(
+                            text(doc.id, 14, darkPurple, true)
+                        )
+                        item.addView(
+                            text(
+                                "Status: ${doc.getString("status") ?: "N/A"}",
+                                14,
+                                ink
+                            )
+                        )
+                        item.addView(
+                            text(
+                                "Amount: ${doc.get("amount") ?: "N/A"}",
+                                14,
+                                ink
+                            )
+                        )
                         root.addView(item)
                     }
                 }
@@ -1076,15 +1415,14 @@ class MainActivity : AppCompatActivity() {
     private fun loadAccountInformation(
         title: String,
         firstKey: String,
-        secondKey: String,
-        description: String
+        secondKey: String
     ) {
         val first = accountData[firstKey]?.toString() ?: "0"
         val second = accountData[secondKey]?.toString() ?: "0"
 
         informationScreen(
             title,
-            "$description\n\n$firstKey: $first\n$secondKey: $second"
+            "$firstKey: $first\n\n$secondKey: $second"
         )
     }
 
@@ -1116,11 +1454,27 @@ class MainActivity : AppCompatActivity() {
             background = rounded(white, dp(20))
         }
 
-        val profile = button("PROFILE") { showProfile() }
-        val events = button("EVENTS") { showEvents() }
+        val profile = button(
+            if (selected == "Profile") "● PROFILE" else "PROFILE"
+        ) {
+            showProfile()
+        }
 
-        nav.addView(profile, LinearLayout.LayoutParams(0, dp(55), 1f))
-        nav.addView(events, LinearLayout.LayoutParams(0, dp(55), 1f))
+        val events = button(
+            if (selected == "Events") "● EVENTS" else "EVENTS"
+        ) {
+            showEvents()
+        }
+
+        nav.addView(
+            profile,
+            LinearLayout.LayoutParams(0, dp(55), 1f)
+        )
+
+        nav.addView(
+            events,
+            LinearLayout.LayoutParams(0, dp(55), 1f)
+        )
 
         return nav
     }
@@ -1151,7 +1505,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(17), dp(18), dp(17), dp(18))
             background = rounded(white, dp(22))
-            elevation = dp(5).toFloat()
+            elevation = dp(4).toFloat()
 
             layoutParams = LinearLayout.LayoutParams(
                 -1,
@@ -1257,7 +1611,7 @@ class MainActivity : AppCompatActivity() {
     ): GradientDrawable {
         return GradientDrawable().apply {
             setColor(color)
-            cornerRadius = dp(radius).toFloat()
+            cornerRadius = radius.toFloat()
         }
     }
 
@@ -1275,7 +1629,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun space(height: Int): View =
         View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(1, dp(height))
+            layoutParams = LinearLayout.LayoutParams(
+                1,
+                dp(height)
+            )
         }
 
     private fun scroll(view: View): ScrollView =
